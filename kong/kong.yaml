@@ -4,6 +4,8 @@ _transform: true
 services:
   - name: governance-service
     url: http://governance-service:3300
+    tags:
+      - ioa-governance
     routes:
       - name: governance-service-route
         paths:
@@ -15,8 +17,12 @@ services:
           - PUT
           - PATCH
           - DELETE
+        tags:
+          - ioa-governance
   - name: ai-inference-service
     url: http://ai-inference-service:3301
+    tags:
+      - ioa-governance
     routes:
       - name: ai-inference-service-route
         paths:
@@ -25,8 +31,12 @@ services:
         methods:
           - GET
           - POST
+        tags:
+          - ioa-governance
   - name: audit-service
     url: http://audit-service:3302
+    tags:
+      - ioa-governance
     routes:
       - name: audit-service-route
         paths:
@@ -35,8 +45,12 @@ services:
         methods:
           - GET
           - POST
+        tags:
+          - ioa-governance
   - name: escalation-service
     url: http://escalation-service:3303
+    tags:
+      - ioa-governance
     routes:
       - name: escalation-service-route
         paths:
@@ -46,8 +60,12 @@ services:
           - GET
           - POST
           - PUT
+        tags:
+          - ioa-governance
   - name: telemetry-service
     url: http://telemetry-service:3304
+    tags:
+      - ioa-governance
     routes:
       - name: telemetry-service-route
         paths:
@@ -56,3 +74,5 @@ services:
         methods:
           - GET
           - POST
+        tags:
+          - ioa-governance

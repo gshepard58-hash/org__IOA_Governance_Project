@@ -13,17 +13,21 @@ export default class KongGenerator {
     const kongDir = resolve(this.root, 'kong');
     await mkdir(kongDir, { recursive: true });
 
+    const DECK_TAG = 'ioa-governance';
+
     const kongConfig = {
       _format_version: '3.0',
       _transform: true,
       services: services.map(svc => ({
         name: svc.name,
         url: `http://${svc.name}:${svc.port}`,
+        tags: [DECK_TAG],
         routes: svc.routes.map(route => ({
           name: `${svc.name}-route`,
           paths: [route.path],
           strip_path: route.stripPath ?? true,
           methods: route.methods,
+          tags: [DECK_TAG],
         })),
       })),
     };
