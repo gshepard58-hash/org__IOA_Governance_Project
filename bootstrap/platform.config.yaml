@@ -1,0 +1,64 @@
+namespace: ioa-governance
+registry: ghcr.io/ioa-governance
+nodeVersion: "20"
+
+database:
+  image: timescale/timescaledb:latest-pg16
+  name: ioa_governance
+  user: ioa
+  password: ioa
+  port: 5432
+
+services:
+  - name: governance-service
+    description: Core governance policy enforcement service
+    schema: governance
+    port: 3300
+    replicas: 2
+    routes:
+      - path: /api/governance
+        stripPath: true
+        methods: [GET, POST, PUT, PATCH, DELETE]
+
+  - name: ai-inference-service
+    description: AI model inference and decision service
+    schema: ai_inference
+    port: 3301
+    replicas: 1
+    resources:
+      memory: 512Mi
+      cpu: 500m
+    routes:
+      - path: /api/inference
+        stripPath: true
+        methods: [GET, POST]
+
+  - name: audit-service
+    description: Audit log and compliance tracking service
+    schema: audit
+    port: 3302
+    replicas: 2
+    routes:
+      - path: /api/audit
+        stripPath: true
+        methods: [GET, POST]
+
+  - name: escalation-service
+    description: Alert escalation and notification service
+    schema: escalation
+    port: 3303
+    replicas: 1
+    routes:
+      - path: /api/escalation
+        stripPath: true
+        methods: [GET, POST, PUT]
+
+  - name: telemetry-service
+    description: Metrics collection and observability service
+    schema: telemetry
+    port: 3304
+    replicas: 1
+    routes:
+      - path: /api/telemetry
+        stripPath: true
+        methods: [GET, POST]
