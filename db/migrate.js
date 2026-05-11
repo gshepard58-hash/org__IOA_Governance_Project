@@ -12,7 +12,7 @@ const SCHEMAS = ['governance', 'ai_inference', 'audit', 'escalation', 'telemetry
 export default async function migrate(connectionString) {
   const url = connectionString
     || process.env.DATABASE_URL
-    || 'postgresql://ioa:ioa@localhost:5432/ioa_governance';
+    || 'postgresql://ioa:ioa@localhost:5438/ioa_governance';
 
   const pool = new Pool({ connectionString: url });
   const client = await pool.connect();
