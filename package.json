@@ -10,7 +10,8 @@
   "scripts": {
     "bootstrap": "node bootstrap/bootstrap-platform.js bootstrap",
     "migrate": "node db/migrate.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node scripts/test-all.js",
+    "test:service": "npm test --prefix services/$SERVICE"
   },
   "keywords": [],
   "author": "",
