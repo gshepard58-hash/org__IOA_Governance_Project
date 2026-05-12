@@ -18,6 +18,12 @@ SELECT create_hypertable(
   if_not_exists => TRUE
 );
 
+-- Enable columnstore (required before adding a compression policy)
+ALTER TABLE telemetry.metrics SET (
+  timescaledb.compress,
+  timescaledb.compress_segmentby = 'service_name,metric_name'
+);
+
 -- Compress chunks older than 7 days to save storage
 SELECT add_compression_policy('telemetry.metrics', INTERVAL '7 days', if_not_exists => TRUE);
 
