@@ -3,6 +3,26 @@ import pool from '../db.js';
 
 const router = Router();
 
+router.get('/', async (req, res) => {
+  const { model_id, status, limit = 20, offset = 0 } = req.query;
+  try {
+    const conditions = [];
+    const params = [];
+    if (model_id) conditions.push(`model_id = $${params.push(model_id)}`);
+    if (status) conditions.push(`status = $${params.push(status)}`);
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const limitPos = params.push(Number(limit));
+    const offsetPos = params.push(Number(offset));
+    const { rows } = await pool.query(
+      `SELECT * FROM inference_requests ${where} ORDER BY created_at DESC LIMIT $${limitPos} OFFSET $${offsetPos}`,
+      params,
+    );
+    res.json({ data: rows, limit: Number(limit), offset: Number(offset) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.post('/', async (req, res) => {
   const { model_id, input_hash, output_json, latency_ms, status = 'pending', error_message } = req.body;
   if (!model_id || !input_hash) return res.status(400).json({ error: 'model_id and input_hash are required' });
@@ -13,6 +33,26 @@ router.post('/', async (req, res) => {
       [model_id, input_hash, output_json ? JSON.stringify(output_json) : null, latency_ms, status, error_message],
     );
     res.status(201).json(rows[0]);
+  } catch (err) {
+    if (err.code === '23503') return res.status(400).json({ error: 'model_id references a model that does not exist' });
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/:id', async (req, res) => {
+  const { status, output_json, latency_ms, error_message } = req.body;
+  try {
+    const { rows } = await pool.query(
+      `UPDATE inference_requests
+       SET status = COALESCE($1, status),
+           output_json = COALESCE($2, output_json),
+           latency_ms = COALESCE($3, latency_ms),
+           error_message = COALESCE($4, error_message)
+       WHERE id = $5 RETURNING *`,
+      [status, output_json ? JSON.stringify(output_json) : null, latency_ms, error_message, req.params.id],
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Inference request not found' });
+    res.json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

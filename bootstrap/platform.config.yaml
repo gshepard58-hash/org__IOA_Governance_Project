@@ -31,7 +31,7 @@ services:
     routes:
       - path: /api/inference
         stripPath: true
-        methods: [GET, POST]
+        methods: [GET, POST, PUT]
 
   - name: audit-service
     description: Audit log and compliance tracking service

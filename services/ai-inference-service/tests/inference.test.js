@@ -22,6 +22,28 @@ const DECISION = {
 
 beforeEach(() => vi.clearAllMocks());
 
+describe('GET /inference', () => {
+  it('returns paginated inference list', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [REQ] });
+    const res = await request(app).get('/inference');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toHaveLength(1);
+    expect(res.body.limit).toBe(20);
+  });
+
+  it('filters by model_id', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    await request(app).get(`/inference?model_id=${REQ.model_id}`);
+    expect(pool.query.mock.calls[0][0]).toContain('model_id');
+  });
+
+  it('filters by status', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    await request(app).get('/inference?status=pending');
+    expect(pool.query.mock.calls[0][0]).toContain('status');
+  });
+});
+
 describe('POST /inference', () => {
   it('creates an inference request', async () => {
     pool.query.mockResolvedValueOnce({ rows: [REQ] });
@@ -41,6 +63,15 @@ describe('POST /inference', () => {
     const res = await request(app).post('/inference').send({ model_id: REQ.model_id });
     expect(res.status).toBe(400);
   });
+
+  it('returns 400 when model_id does not exist', async () => {
+    pool.query.mockRejectedValueOnce({ code: '23503', message: 'fk violation' });
+    const res = await request(app)
+      .post('/inference')
+      .send({ model_id: REQ.model_id, input_hash: 'abc123' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/model_id/i);
+  });
 });
 
 describe('GET /inference/:id', () => {
@@ -58,6 +89,35 @@ describe('GET /inference/:id', () => {
   it('returns 404 when not found', async () => {
     pool.query.mockResolvedValueOnce({ rows: [] });
     const res = await request(app).get('/inference/does-not-exist');
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('PUT /inference/:id', () => {
+  it('transitions status to completed', async () => {
+    const updated = { ...REQ, status: 'completed', latency_ms: 42 };
+    pool.query.mockResolvedValueOnce({ rows: [updated] });
+    const res = await request(app)
+      .put(`/inference/${REQ.id}`)
+      .send({ status: 'completed', latency_ms: 42 });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('completed');
+    expect(res.body.latency_ms).toBe(42);
+  });
+
+  it('transitions status to failed with error_message', async () => {
+    const updated = { ...REQ, status: 'failed', error_message: 'timeout' };
+    pool.query.mockResolvedValueOnce({ rows: [updated] });
+    const res = await request(app)
+      .put(`/inference/${REQ.id}`)
+      .send({ status: 'failed', error_message: 'timeout' });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('failed');
+  });
+
+  it('returns 404 when not found', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    const res = await request(app).put('/inference/does-not-exist').send({ status: 'failed' });
     expect(res.status).toBe(404);
   });
 });

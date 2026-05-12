@@ -77,6 +77,19 @@ export const swaggerSpec = {
       },
     },
     '/inference': {
+      get: {
+        tags: ['Inference'],
+        summary: 'List inference requests',
+        parameters: [
+          { name: 'model_id', in: 'query', schema: { type: 'string', format: 'uuid' } },
+          { name: 'status', in: 'query', schema: { type: 'string', enum: ['pending', 'completed', 'failed'] } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 20 } },
+          { name: 'offset', in: 'query', schema: { type: 'integer', default: 0 } },
+        ],
+        responses: {
+          200: { description: 'Inference request list', content: { 'application/json': { schema: { $ref: '#/components/schemas/InferenceList' } } } },
+        },
+      },
       post: {
         tags: ['Inference'],
         summary: 'Submit an inference request',
@@ -91,6 +104,19 @@ export const swaggerSpec = {
       },
     },
     '/inference/{id}': {
+      put: {
+        tags: ['Inference'],
+        summary: 'Update an inference request',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/InferenceUpdate' } } },
+        },
+        responses: {
+          200: { description: 'Updated', content: { 'application/json': { schema: { $ref: '#/components/schemas/InferenceRequest' } } } },
+          404: { description: 'Not found' },
+        },
+      },
       get: {
         tags: ['Inference'],
         summary: 'Get an inference request with its decisions',
@@ -196,6 +222,23 @@ export const swaggerSpec = {
           outcome: { type: 'string' },
           confidence: { type: 'number', minimum: 0, maximum: 1 },
           reasoning_json: { type: 'object' },
+        },
+      },
+      InferenceList: {
+        type: 'object',
+        properties: {
+          data: { type: 'array', items: { $ref: '#/components/schemas/InferenceRequest' } },
+          limit: { type: 'integer' },
+          offset: { type: 'integer' },
+        },
+      },
+      InferenceUpdate: {
+        type: 'object',
+        properties: {
+          status: { type: 'string', enum: ['pending', 'completed', 'failed'] },
+          output_json: { type: 'object' },
+          latency_ms: { type: 'integer' },
+          error_message: { type: 'string' },
         },
       },
       InferenceWithDecisions: {
