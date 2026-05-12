@@ -31,7 +31,7 @@ services:
     routes:
       - path: /api/inference
         stripPath: true
-        methods: [GET, POST]
+        methods: [GET, POST, PATCH]
 
   - name: audit-service
     description: Audit log and compliance tracking service
@@ -51,7 +51,7 @@ services:
     routes:
       - path: /api/escalation
         stripPath: true
-        methods: [GET, POST, PUT]
+        methods: [GET, POST, PUT, PATCH, DELETE]
 
   - name: telemetry-service
     description: Metrics collection and observability service

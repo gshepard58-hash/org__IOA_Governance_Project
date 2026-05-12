@@ -31,6 +31,7 @@ services:
         methods:
           - GET
           - POST
+          - PATCH
         tags:
           - ioa-governance
   - name: audit-service
@@ -60,6 +61,8 @@ services:
           - GET
           - POST
           - PUT
+          - PATCH
+          - DELETE
         tags:
           - ioa-governance
   - name: telemetry-service
