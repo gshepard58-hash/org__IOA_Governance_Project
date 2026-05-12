@@ -3,7 +3,7 @@ import { fileURLToPath } from 'url';
 import swaggerUi from 'swagger-ui-express';
 import pool from './db.js';
 import { swaggerSpec } from './swagger.js';
-import eventsRouter from './routes/events.js';
+import eventsRouter from './src/routes/events.js';
 
 const app = express();
 const PORT = process.env.PORT || 3302;

@@ -19,8 +19,8 @@ describe('POST /metrics', () => {
   it('ingests a single metric', async () => {
     pool.query.mockResolvedValueOnce({});
     const res = await request(app).post('/metrics').send(POINT);
-    expect(res.status).toBe(201);
-    expect(res.body.inserted).toBe(1);
+    expect(res.status).toBe(202);
+    expect(res.body.ingested).toBe(1);
   });
 
   it('ingests a batch of metrics', async () => {
@@ -28,8 +28,8 @@ describe('POST /metrics', () => {
     const res = await request(app)
       .post('/metrics')
       .send([POINT, { ...POINT, metric_name: 'error_count', value: 0 }]);
-    expect(res.status).toBe(201);
-    expect(res.body.inserted).toBe(2);
+    expect(res.status).toBe(202);
+    expect(res.body.ingested).toBe(2);
   });
 
   it('returns 400 when service_name is missing', async () => {
@@ -58,19 +58,12 @@ describe('GET /metrics', () => {
     pool.query.mockResolvedValueOnce({ rows: [POINT] });
     const res = await request(app).get('/metrics?from=2026-05-01T00:00:00Z');
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(1);
-    expect(res.body.count).toBe(1);
-  });
-
-  it('returns 400 when from is missing', async () => {
-    const res = await request(app).get('/metrics?service_name=governance-service');
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/from/i);
+    expect(res.body).toHaveLength(1);
   });
 
   it('filters by service_name and metric_name', async () => {
     pool.query.mockResolvedValueOnce({ rows: [] });
-    await request(app).get('/metrics?from=2026-05-01T00:00:00Z&service_name=governance-service&metric_name=cpu');
+    await request(app).get('/metrics?service_name=governance-service&metric_name=cpu');
     const sql = pool.query.mock.calls[0][0];
     expect(sql).toContain('service_name');
     expect(sql).toContain('metric_name');
@@ -78,8 +71,27 @@ describe('GET /metrics', () => {
 
   it('caps limit at 5000', async () => {
     pool.query.mockResolvedValueOnce({ rows: [] });
-    await request(app).get('/metrics?from=2026-05-01T00:00:00Z&limit=99999');
+    await request(app).get('/metrics?limit=99999');
     const params = pool.query.mock.calls[0][1];
     expect(params[params.length - 1]).toBe(5000);
+  });
+});
+
+describe('GET /metrics/summary', () => {
+  it('returns aggregated summary', async () => {
+    const summary = [{ service_name: 'governance-service', metric_name: 'cpu', avg: '45.0', min: '10.0', max: '90.0', samples: '100' }];
+    pool.query.mockResolvedValueOnce({ rows: summary });
+    const res = await request(app).get('/metrics/summary');
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].service_name).toBe('governance-service');
+  });
+
+  it('filters summary by time range', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    await request(app).get('/metrics/summary?from=2026-05-01T00:00:00Z&to=2026-05-12T00:00:00Z');
+    const sql = pool.query.mock.calls[0][0];
+    expect(sql).toContain('time >=');
+    expect(sql).toContain('time <=');
   });
 });

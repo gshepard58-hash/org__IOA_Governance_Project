@@ -19,17 +19,17 @@ const MODEL = {
 beforeEach(() => vi.clearAllMocks());
 
 describe('GET /models', () => {
-  it('returns paginated model list', async () => {
+  it('returns list of models', async () => {
     pool.query.mockResolvedValueOnce({ rows: [MODEL] });
     const res = await request(app).get('/models');
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(1);
+    expect(res.body).toHaveLength(1);
   });
 
   it('filters by status', async () => {
     pool.query.mockResolvedValueOnce({ rows: [] });
     await request(app).get('/models?status=active');
-    expect(pool.query.mock.calls[0][0]).toContain('WHERE status');
+    expect(pool.query.mock.calls[0][0]).toContain('status');
   });
 });
 
@@ -50,12 +50,6 @@ describe('POST /models', () => {
     const res = await request(app).post('/models').send({ name: 'gpt-4' });
     expect(res.status).toBe(400);
   });
-
-  it('returns 409 on duplicate name+version', async () => {
-    pool.query.mockRejectedValueOnce({ code: '23505', message: 'dup' });
-    const res = await request(app).post('/models').send({ name: 'gpt-4', version: '1.0' });
-    expect(res.status).toBe(409);
-  });
 });
 
 describe('GET /models/:id', () => {
@@ -73,17 +67,29 @@ describe('GET /models/:id', () => {
   });
 });
 
-describe('PUT /models/:id', () => {
-  it('updates the model', async () => {
+describe('PATCH /models/:id/status', () => {
+  it('sets status to active', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ ...MODEL, status: 'active' }] });
+    const res = await request(app).patch(`/models/${MODEL.id}/status`).send({ status: 'active' });
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('active');
+  });
+
+  it('sets status to deprecated', async () => {
     pool.query.mockResolvedValueOnce({ rows: [{ ...MODEL, status: 'deprecated' }] });
-    const res = await request(app).put(`/models/${MODEL.id}`).send({ status: 'deprecated' });
+    const res = await request(app).patch(`/models/${MODEL.id}/status`).send({ status: 'deprecated' });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('deprecated');
   });
 
-  it('returns 404 when not found', async () => {
+  it('returns 400 for invalid status value', async () => {
+    const res = await request(app).patch(`/models/${MODEL.id}/status`).send({ status: 'unknown' });
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 404 when model not found', async () => {
     pool.query.mockResolvedValueOnce({ rows: [] });
-    const res = await request(app).put('/models/does-not-exist').send({ status: 'active' });
+    const res = await request(app).patch('/models/does-not-exist/status').send({ status: 'active' });
     expect(res.status).toBe(404);
   });
 });

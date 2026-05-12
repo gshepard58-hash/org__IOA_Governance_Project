@@ -10,25 +10,20 @@ const RULE = {
   name: 'High CPU Alert',
   condition_json: { metric: 'cpu', threshold: 90 },
   severity: 'high',
-  channels_json: [],
+  channels_json: ['email'],
   enabled: true,
   created_at: '2026-05-11T00:00:00Z',
   updated_at: '2026-05-11T00:00:00Z',
-};
-const VALID_PAYLOAD = {
-  name: 'High CPU Alert',
-  condition_json: { metric: 'cpu', threshold: 90 },
-  severity: 'high',
 };
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('GET /rules', () => {
-  it('returns paginated rules', async () => {
+  it('returns list of escalation rules', async () => {
     pool.query.mockResolvedValueOnce({ rows: [RULE] });
     const res = await request(app).get('/rules');
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(1);
+    expect(res.body).toHaveLength(1);
   });
 
   it('filters by severity', async () => {
@@ -37,36 +32,10 @@ describe('GET /rules', () => {
     expect(pool.query.mock.calls[0][0]).toContain('severity');
   });
 
-  it('filters enabled rules', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [RULE] });
+  it('filters by enabled', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
     await request(app).get('/rules?enabled=true');
-    const params = pool.query.mock.calls[0][1];
-    expect(params).toContain(true);
-  });
-});
-
-describe('POST /rules', () => {
-  it('creates a rule', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [RULE] });
-    const res = await request(app).post('/rules').send(VALID_PAYLOAD);
-    expect(res.status).toBe(201);
-    expect(res.body.name).toBe('High CPU Alert');
-  });
-
-  it('returns 400 when name is missing', async () => {
-    const res = await request(app).post('/rules').send({ condition_json: {}, severity: 'low' });
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 400 when severity is missing', async () => {
-    const res = await request(app).post('/rules').send({ name: 'r', condition_json: {} });
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 409 on duplicate name', async () => {
-    pool.query.mockRejectedValueOnce({ code: '23505', message: 'dup' });
-    const res = await request(app).post('/rules').send(VALID_PAYLOAD);
-    expect(res.status).toBe(409);
+    expect(pool.query.mock.calls[0][0]).toContain('enabled');
   });
 });
 
@@ -75,13 +44,41 @@ describe('GET /rules/:id', () => {
     pool.query.mockResolvedValueOnce({ rows: [RULE] });
     const res = await request(app).get(`/rules/${RULE.id}`);
     expect(res.status).toBe(200);
-    expect(res.body.severity).toBe('high');
+    expect(res.body.id).toBe(RULE.id);
   });
 
   it('returns 404 when not found', async () => {
     pool.query.mockResolvedValueOnce({ rows: [] });
     const res = await request(app).get('/rules/does-not-exist');
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /rules', () => {
+  it('creates a rule', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [RULE] });
+    const res = await request(app).post('/rules').send({
+      name: 'High CPU Alert',
+      condition_json: { metric: 'cpu', threshold: 90 },
+      severity: 'high',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.name).toBe('High CPU Alert');
+  });
+
+  it('returns 400 when name is missing', async () => {
+    const res = await request(app).post('/rules').send({ condition_json: {}, severity: 'high' });
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 400 when condition_json is missing', async () => {
+    const res = await request(app).post('/rules').send({ name: 'Rule', severity: 'high' });
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 400 when severity is missing', async () => {
+    const res = await request(app).post('/rules').send({ name: 'Rule', condition_json: {} });
+    expect(res.status).toBe(400);
   });
 });
 
@@ -101,7 +98,7 @@ describe('PUT /rules/:id', () => {
 });
 
 describe('DELETE /rules/:id', () => {
-  it('deletes and returns 204', async () => {
+  it('deletes the rule', async () => {
     pool.query.mockResolvedValueOnce({ rowCount: 1 });
     const res = await request(app).delete(`/rules/${RULE.id}`);
     expect(res.status).toBe(204);

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'url';
 import swaggerUi from 'swagger-ui-express';
 import pool from './db.js';
 import { swaggerSpec } from './swagger.js';
-import metricsRouter from './routes/metrics.js';
+import metricsRouter from './src/routes/metrics.js';
 
 const app = express();
 const PORT = process.env.PORT || 3304;

@@ -20,11 +20,11 @@ const INCIDENT = {
 beforeEach(() => vi.clearAllMocks());
 
 describe('GET /incidents', () => {
-  it('returns paginated incidents', async () => {
+  it('returns list of incidents', async () => {
     pool.query.mockResolvedValueOnce({ rows: [INCIDENT] });
     const res = await request(app).get('/incidents');
     expect(res.status).toBe(200);
-    expect(res.body.data).toHaveLength(1);
+    expect(res.body).toHaveLength(1);
   });
 
   it('filters by status', async () => {
@@ -41,13 +41,13 @@ describe('GET /incidents', () => {
 });
 
 describe('POST /incidents', () => {
-  it('creates an incident', async () => {
+  it('triggers an incident', async () => {
     pool.query.mockResolvedValueOnce({ rows: [INCIDENT] });
     const res = await request(app)
       .post('/incidents')
       .send({ title: 'High CPU', severity: 'high' });
     expect(res.status).toBe(201);
-    expect(res.body.title).toBe('High CPU on governance-service');
+    expect(res.body.severity).toBe('high');
   });
 
   it('returns 400 when title is missing', async () => {
@@ -62,11 +62,14 @@ describe('POST /incidents', () => {
 });
 
 describe('GET /incidents/:id', () => {
-  it('returns the incident', async () => {
-    pool.query.mockResolvedValueOnce({ rows: [INCIDENT] });
+  it('returns incident with escalation log', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [INCIDENT] })
+      .mockResolvedValueOnce({ rows: [] });
     const res = await request(app).get(`/incidents/${INCIDENT.id}`);
     expect(res.status).toBe(200);
-    expect(res.body.severity).toBe('high');
+    expect(res.body.id).toBe(INCIDENT.id);
+    expect(res.body.log).toEqual([]);
   });
 
   it('returns 404 when not found', async () => {
@@ -76,26 +79,61 @@ describe('GET /incidents/:id', () => {
   });
 });
 
-describe('PUT /incidents/:id', () => {
-  it('acknowledges an incident', async () => {
-    const acked = { ...INCIDENT, status: 'acknowledged', acknowledged_at: '2026-05-11T01:00:00Z' };
-    pool.query.mockResolvedValueOnce({ rows: [acked] });
-    const res = await request(app).put(`/incidents/${INCIDENT.id}`).send({ status: 'acknowledged' });
+describe('PATCH /incidents/:id/status', () => {
+  it('acknowledges an open incident', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ status: 'open' }] })
+      .mockResolvedValueOnce({ rows: [{ ...INCIDENT, status: 'acknowledged', acknowledged_at: '2026-05-11T01:00:00Z' }] });
+    const res = await request(app)
+      .patch(`/incidents/${INCIDENT.id}/status`)
+      .send({ status: 'acknowledged' });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('acknowledged');
   });
 
-  it('resolves an incident', async () => {
-    const resolved = { ...INCIDENT, status: 'resolved', resolved_at: '2026-05-11T02:00:00Z' };
-    pool.query.mockResolvedValueOnce({ rows: [resolved] });
-    const res = await request(app).put(`/incidents/${INCIDENT.id}`).send({ status: 'resolved' });
+  it('resolves an acknowledged incident', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ status: 'acknowledged' }] })
+      .mockResolvedValueOnce({ rows: [{ ...INCIDENT, status: 'resolved', resolved_at: '2026-05-11T02:00:00Z' }] });
+    const res = await request(app)
+      .patch(`/incidents/${INCIDENT.id}/status`)
+      .send({ status: 'resolved' });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('resolved');
   });
 
+  it('returns 409 for invalid transition', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ status: 'resolved' }] });
+    const res = await request(app)
+      .patch(`/incidents/${INCIDENT.id}/status`)
+      .send({ status: 'acknowledged' });
+    expect(res.status).toBe(409);
+  });
+
   it('returns 404 when not found', async () => {
     pool.query.mockResolvedValueOnce({ rows: [] });
-    const res = await request(app).put('/incidents/does-not-exist').send({ status: 'resolved' });
+    const res = await request(app)
+      .patch('/incidents/does-not-exist/status')
+      .send({ status: 'acknowledged' });
     expect(res.status).toBe(404);
+  });
+});
+
+describe('POST /incidents/:id/log', () => {
+  it('logs a notification entry', async () => {
+    const entry = { id: 'dddddddd-0000-0000-0000-000000000001', incident_id: INCIDENT.id, channel: 'email', recipient: 'ops@example.com' };
+    pool.query.mockResolvedValueOnce({ rows: [entry] });
+    const res = await request(app)
+      .post(`/incidents/${INCIDENT.id}/log`)
+      .send({ channel: 'email', recipient: 'ops@example.com' });
+    expect(res.status).toBe(201);
+    expect(res.body.channel).toBe('email');
+  });
+
+  it('returns 400 when channel is missing', async () => {
+    const res = await request(app)
+      .post(`/incidents/${INCIDENT.id}/log`)
+      .send({ recipient: 'ops@example.com' });
+    expect(res.status).toBe(400);
   });
 });

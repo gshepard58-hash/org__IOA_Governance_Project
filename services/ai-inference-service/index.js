@@ -3,8 +3,8 @@ import { fileURLToPath } from 'url';
 import swaggerUi from 'swagger-ui-express';
 import pool from './db.js';
 import { swaggerSpec } from './swagger.js';
-import modelsRouter from './routes/models.js';
-import inferenceRouter from './routes/inference.js';
+import modelsRouter from './src/routes/models.js';
+import inferenceRouter from './src/routes/inference.js';
 
 const app = express();
 const PORT = process.env.PORT || 3301;
