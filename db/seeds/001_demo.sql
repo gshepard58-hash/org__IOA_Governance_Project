@@ -51,7 +51,7 @@ ON CONFLICT (name) DO NOTHING;
 
 -- Policy rules
 INSERT INTO governance.policy_rules (policy_id, condition_json, action, priority)
-SELECT id, rule.condition_json, rule.action, rule.priority
+SELECT id, rule.condition_json::jsonb, rule.action, rule.priority
 FROM governance.policies p
 CROSS JOIN (VALUES
   ('22222222-0000-0000-0000-000000000001',
@@ -100,7 +100,7 @@ ON CONFLICT (policy_id, version) DO NOTHING;
 INSERT INTO ai_inference.inference_requests
   (model_id, input_hash, latency_ms, status, created_at)
 SELECT
-  CASE
+  (CASE
     WHEN extract(hour FROM ts) BETWEEN 6 AND 20 THEN
       CASE
         WHEN random() < 0.60 THEN '11111111-0000-0000-0000-000000000001'  -- gpt-4o
@@ -115,7 +115,7 @@ SELECT
         WHEN random() < 0.75 THEN '11111111-0000-0000-0000-000000000003'  -- deepseek
         ELSE                      '11111111-0000-0000-0000-000000000004'  -- llama
       END
-  END,
+  END)::uuid,
   md5(ts::text),                               -- deterministic input_hash per slot
   (random() * 4800 + 200)::int,                -- 200–5000 ms latency
   CASE WHEN random() < 0.95 THEN 'completed' ELSE 'failed' END,
@@ -131,10 +131,10 @@ INSERT INTO ai_inference.decisions
   (inference_request_id, policy_id, outcome, confidence, created_at)
 SELECT
   r.id,
-  CASE
+  (CASE
     WHEN m.status = 'active' THEN '22222222-0000-0000-0000-000000000001'  -- PII policy
     ELSE                          '22222222-0000-0000-0000-000000000002'  -- Shadow-AI policy
-  END,
+  END)::uuid,
   CASE
     WHEN m.status = 'active' THEN 'allow'
     ELSE                          'deny'
