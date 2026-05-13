@@ -1,11 +1,12 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { Shield, Brain, ClipboardList, AlertTriangle, Activity, LayoutDashboard } from 'lucide-react'
+import { Shield, Brain, ClipboardList, AlertTriangle, Activity, LayoutDashboard, GitBranch } from 'lucide-react'
 import { cn } from '../lib/utils'
 
 const nav = [
   { to: '/',            label: 'Dashboard',   icon: LayoutDashboard },
   { to: '/governance',  label: 'Governance',  icon: Shield },
   { to: '/inference',   label: 'AI Inference',icon: Brain },
+  { to: '/workflows',   label: 'Workflows',   icon: GitBranch },
   { to: '/audit',       label: 'Audit',       icon: ClipboardList },
   { to: '/escalation',  label: 'Escalation',  icon: AlertTriangle },
   { to: '/telemetry',   label: 'Telemetry',   icon: Activity },

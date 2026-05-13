@@ -4,6 +4,7 @@ import { Layout } from './components/Layout'
 import { Dashboard } from './pages/Dashboard'
 import { Governance } from './pages/Governance'
 import { AiInference } from './pages/AiInference'
+import { WorkflowGovernance } from './pages/WorkflowGovernance'
 import { Audit } from './pages/Audit'
 import { Escalation } from './pages/Escalation'
 import { Telemetry } from './pages/Telemetry'
@@ -21,6 +22,7 @@ export default function App() {
             <Route index element={<Dashboard />} />
             <Route path="governance"  element={<Governance />} />
             <Route path="inference"   element={<AiInference />} />
+            <Route path="workflows"   element={<WorkflowGovernance />} />
             <Route path="audit"       element={<Audit />} />
             <Route path="escalation"  element={<Escalation />} />
             <Route path="telemetry"   element={<Telemetry />} />
