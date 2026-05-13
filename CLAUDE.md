@@ -24,6 +24,7 @@ npm run bootstrap
 ```
 
 Generated files (do not edit manually):
+
 - `services/*/Dockerfile`
 - `services/*/package.json`
 - `services/*/index.js`
@@ -75,13 +76,13 @@ kong/                         ← generated Kong declarative config
 
 ## Services and their schemas
 
-| Service | Port | DB Schema | Description |
-|---|---|---|---|
-| governance-service | 3300 | `governance` | Policy definitions, rules, bindings, version history |
-| ai-inference-service | 3301 | `ai_inference` | Model registry, inference requests, decisions |
-| audit-service | 3302 | `audit` | Append-only compliance event log (range-partitioned by month) |
-| escalation-service | 3303 | `escalation` | Rules engine, incident lifecycle, notification log |
-| telemetry-service | 3304 | `telemetry` | TimescaleDB hypertable; auto-compress 7d, auto-drop 90d |
+| Service              | Port | DB Schema      | Description                                                   |
+| -------------------- | ---- | -------------- | ------------------------------------------------------------- |
+| governance-service   | 3300 | `governance`   | Policy definitions, rules, bindings, version history          |
+| ai-inference-service | 3301 | `ai_inference` | Model registry, inference requests, decisions                 |
+| audit-service        | 3302 | `audit`        | Append-only compliance event log (range-partitioned by month) |
+| escalation-service   | 3303 | `escalation`   | Rules engine, incident lifecycle, notification log            |
+| telemetry-service    | 3304 | `telemetry`    | TimescaleDB hypertable; auto-compress 7d, auto-drop 90d       |
 
 All services share **one PostgreSQL instance** (TimescaleDB image), each isolated by schema.
 Each service's `db.js` sets `search_path` to its own schema on every connection.
@@ -144,15 +145,15 @@ docker compose up --build
 
 ## Technology stack
 
-| Layer | Technology |
-|---|---|
-| Services | Node.js 20, Express 4, ESM |
-| Database | TimescaleDB (PostgreSQL 16 + extension) |
-| DB client | `pg` (node-postgres) |
-| API Gateway | Kong 3.6 (DB-less, declarative) |
-| Containers | Docker Compose (local), Kubernetes (prod) |
-| Templating | Handlebars (service files), js-yaml dump (manifests) |
-| Config | `bootstrap/platform.config.yaml` |
+| Layer       | Technology                                           |
+| ----------- | ---------------------------------------------------- |
+| Services    | Node.js 20, Express 4, ESM                           |
+| Database    | TimescaleDB (PostgreSQL 16 + extension)              |
+| DB client   | `pg` (node-postgres)                                 |
+| API Gateway | Kong 3.6 (DB-less, declarative)                      |
+| Containers  | Docker Compose (local), Kubernetes (prod)            |
+| Templating  | Handlebars (service files), js-yaml dump (manifests) |
+| Config      | `bootstrap/platform.config.yaml`                     |
 
 ---
 

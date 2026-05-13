@@ -36,7 +36,12 @@ export default class ComposeGenerator {
     };
 
     // App services
+    const extraExternalNetworks = new Set();
+
     for (const svc of services) {
+      const networks = ['ioa-network', 'kong-net', ...(svc.extraNetworks || [])];
+      for (const n of svc.extraNetworks || []) extraExternalNetworks.add(n);
+
       composeServices[svc.name] = {
         build: {
           context: `./services/${svc.name}`,
@@ -48,9 +53,10 @@ export default class ComposeGenerator {
           PORT: String(svc.port),
           DATABASE_URL: dbUrl,
           DB_SCHEMA: svc.schema,
+          ...(svc.extraEnv || {}),
         },
         depends_on: { db: { condition: 'service_healthy' } },
-        networks: ['ioa-network', 'kong-net'],
+        networks,
         restart: 'unless-stopped',
       };
     }
@@ -58,12 +64,15 @@ export default class ComposeGenerator {
     // Kong is shared infrastructure — not managed here.
     // Services join kong-net so the existing kong-gateway container can reach them.
 
+    const networkDefs = {
+      'ioa-network': { driver: 'bridge' },
+      'kong-net': { external: true },
+    };
+    for (const n of extraExternalNetworks) networkDefs[n] = { external: true };
+
     const compose = {
       services: composeServices,
-      networks: {
-        'ioa-network': { driver: 'bridge' },
-        'kong-net': { external: true },
-      },
+      networks: networkDefs,
       volumes: { 'ioa-db-data': {} },
     };
 
