@@ -154,6 +154,80 @@ The `ai-inference-service` has resource limits set (`512Mi` / `500m`) due to mod
 
 ---
 
+## Web SPA
+
+The platform ships a React single-page application under `web/`. It is the primary
+operator interface for every service — policy management, AI model registry,
+inference monitoring, audit log review, escalation triage, and telemetry charts.
+
+### Architecture
+
+```
+Browser (localhost:5173)
+       │
+       │  /api/*   (all API calls prefixed with /api)
+       ▼
+Vite dev proxy  ──►  Kong :8000  ──►  governance-service  :3300
+                                  ──►  ai-inference-service :3301
+                                  ──►  audit-service        :3302
+                                  ──►  escalation-service   :3303
+                                  ──►  telemetry-service    :3304
+```
+
+Kong strips the `/api/<service-slug>` prefix before forwarding. The browser never
+talks directly to a service — every request goes through the gateway regardless of
+environment.
+
+### Pages and the services they use
+
+| Page | Service | Key operations |
+|---|---|---|
+| **Governance** | `governance-service` | Create/edit/archive policies; manage rules (condition JSON + priority) and entity bindings; status transitions `draft → active → inactive → archived` |
+| **AI Inference** | `ai-inference-service` | Register models; activate / deprecate; submit inference requests; record decisions with confidence scores |
+| **Audit** | `audit-service` | Browse the append-only compliance event log; filter by event type, actor, or resource |
+| **Escalation** | `escalation-service` | Define escalation rules (condition JSON + channels); view incidents; drive the `open → acknowledged → resolved → closed` lifecycle |
+| **Telemetry** | `telemetry-service` | Summary cards (avg/min/max per metric); Recharts line chart pivoted by `service_name`; raw metric table |
+
+### API contract layer — `web/src/lib/api.js`
+
+All HTTP calls are centralised in a single module. Each domain object maps 1-to-1 with
+a service and exposes named functions that the React pages import:
+
+```
+api.js
+ ├── governance   →  /api/governance/policies  (CRUD + rules + bindings)
+ ├── inference    →  /api/inference/models      (registry + status)
+ │                   /api/inference/inference   (requests + decisions)
+ ├── audit        →  /api/audit/events
+ ├── escalation   →  /api/escalation/rules
+ │                   /api/escalation/incidents  (+ status transitions)
+ └── telemetry    →  /api/telemetry/metrics     (ingest + query + summary)
+```
+
+### Running the SPA in development
+
+```bash
+cd web
+npm install
+npm run dev          # starts Vite at http://localhost:5173
+```
+
+The Vite proxy in `web/vite.config.js` forwards `/api/*` to `http://phoenix:8000`
+(the Kong gateway on the shared dev server). Change the `target` if your gateway
+runs elsewhere.
+
+### Building for production
+
+```bash
+cd web
+npm run build        # outputs to web/dist/
+```
+
+Serve `web/dist/` from any static host or add a Kong route that points to a static
+file server sitting in front of the built assets.
+
+---
+
 ## Tech stack
 
 | Layer | Technology |
@@ -165,3 +239,4 @@ The `ai-inference-service` has resource limits set (`512Mi` / `500m`) due to mod
 | API Gateway | Kong 3.6 (DB-less, declarative config) |
 | Containers | Docker Compose (local), Kubernetes (production) |
 | Templating | Handlebars + js-yaml |
+| SPA | React 18, Vite, TanStack Query, React Router v6, Tailwind v4, Recharts |
