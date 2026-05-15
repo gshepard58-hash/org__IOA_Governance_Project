@@ -8,6 +8,8 @@ import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Select } from '../components/ui/Input'
+import { InfoTip } from '../components/ui/InfoTip'
+import { help } from '../lib/helpContent'
 
 // ── Risk level helpers ─────────────────────────────────────────────────────
 const riskVariant = { LOW: 'success', MEDIUM: 'warning', HIGH: 'danger', CRITICAL: 'purple' }
@@ -367,6 +369,28 @@ function ImportModal({ onClose, onImported }) {
   )
 }
 
+// ── InfoTip lookup maps ────────────────────────────────────────────────────
+const GOV_TYPE_TIPS = {
+  transform:    help.wf.typeTransform,
+  ai_inference: help.wf.typeAiInference,
+  http:         help.wf.typeHttp,
+  database:     help.wf.typeDatabase,
+  webhook:      help.wf.typeWebhook,
+  schedule:     help.wf.typeSchedule,
+  approval:     help.wf.typeApproval,
+}
+
+const RISK_FACTOR_TIPS = {
+  arbitrary_code_execution: help.wf.riskArbitraryCode,
+  file_system_access:       help.wf.riskFileSystem,
+  no_system_prompt:         help.wf.riskNoSystemPrompt,
+  no_token_limit:           help.wf.riskNoTokenLimit,
+  no_auth_header:           help.wf.riskNoAuthHeader,
+  no_timeout:               help.wf.riskNoTimeout,
+  raw_sql_execution:        help.wf.riskRawSql,
+  deprecated_model:         help.wf.riskDeprecatedModel,
+}
+
 // ── Page ───────────────────────────────────────────────────────────────────
 export function WorkflowGovernance() {
   const qc = useQueryClient()
@@ -428,24 +452,37 @@ export function WorkflowGovernance() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Workflow Governance</h1>
-          <p className="text-sm text-gray-500 mt-1">n8n workflow risk scoring, PII detection, and policy enforcement</p>
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center">
+            Workflow Governance
+            <InfoTip content={help.wf.pageTitle} side="right" size={15} />
+          </h1>
+          <p className="text-sm text-gray-500 mt-1 flex items-center">
+            n8n workflow risk scoring, PII detection, and policy enforcement
+            <InfoTip content={help.wf.subtitle} side="bottom" />
+          </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setShowImport(true)}>
-            <Upload size={15} />Import from n8n
-          </Button>
-          <Button onClick={() => discover.mutate()} disabled={discover.isPending}>
-            <RefreshCw size={15} className={discover.isPending ? 'animate-spin' : ''} />
-            {discover.isPending ? 'Discovering…' : 'Discover Workflows'}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => setShowImport(true)}>
+              <Upload size={15} />Import from n8n
+            </Button>
+            <InfoTip content={help.wf.importButton} side="bottom" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => discover.mutate()} disabled={discover.isPending}>
+              <RefreshCw size={15} className={discover.isPending ? 'animate-spin' : ''} />
+              {discover.isPending ? 'Discovering…' : 'Discover Workflows'}
+            </Button>
+            <InfoTip content={help.wf.discoverButton} side="bottom" />
+          </div>
         </div>
       </div>
 
       {/* Discover result feedback */}
       {discover.isSuccess && (
-        <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-md px-4 py-2">
+        <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-md px-4 py-2 flex items-center">
           Discovered {discover.data?.discovered ?? 0} workflows from n8n.
+          <InfoTip content={help.wf.discoveredCount} side="right" />
         </div>
       )}
       {discover.isError && (
@@ -456,12 +493,17 @@ export function WorkflowGovernance() {
 
       {/* Tabs */}
       <div className="flex gap-1 border-b border-gray-200">
-        {['summary', 'workflows', 'nodes'].map(t => (
-          <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm capitalize transition-colors ${tab === t
+        {[
+          { key: 'summary',   label: 'Summary',    tip: help.wf.summaryTab },
+          { key: 'workflows', label: 'Workflows',   tip: help.wf.workflowsTab },
+          { key: 'nodes',     label: 'Node Types',  tip: help.wf.nodeTypesTab },
+        ].map(({ key, label, tip }) => (
+          <button key={key} onClick={() => setTab(key)}
+            className={`flex items-center px-4 py-2 text-sm transition-colors ${tab === key
               ? 'border-b-2 border-indigo-600 text-indigo-700 font-medium'
               : 'text-gray-500 hover:text-gray-700'}`}>
-            {t === 'nodes' ? 'Node Types' : t}
+            {label}
+            <InfoTip content={tip} side="bottom" />
           </button>
         ))}
       </div>
@@ -661,19 +703,34 @@ export function WorkflowGovernance() {
         <Card>
           <Table>
             <thead><tr>
-              <Th>Governance Type</Th><Th>Total Nodes</Th><Th>Workflows</Th><Th>Common Risk Factors</Th>
+              <Th><span className="flex items-center">Governance Type<InfoTip content={help.wf.colGovernanceType} side="bottom" /></span></Th>
+              <Th><span className="flex items-center">Total Nodes<InfoTip content={help.wf.colTotalNodes} side="bottom" /></span></Th>
+              <Th><span className="flex items-center">Workflows<InfoTip content={help.wf.colWorkflows} side="bottom" /></span></Th>
+              <Th><span className="flex items-center">Common Risk Factors<InfoTip content={help.wf.colRiskFactors} side="bottom" /></span></Th>
             </tr></thead>
             <tbody>
               {nodesLoading && <tr><Td colSpan={4} className="text-center text-gray-400">Loading…</Td></tr>}
               {nodes.map(n => (
                 <Tr key={n.governance_type}>
-                  <Td><Badge variant={n.governance_type === 'ai_inference' ? 'purple' : n.governance_type === 'credential' ? 'danger' : 'default'}>{n.governance_type}</Badge></Td>
+                  <Td>
+                    <span className="flex items-center gap-1">
+                      <Badge variant={n.governance_type === 'ai_inference' ? 'purple' : n.governance_type === 'credential' ? 'danger' : 'default'}>
+                        {n.governance_type}
+                      </Badge>
+                      {GOV_TYPE_TIPS[n.governance_type] && (
+                        <InfoTip content={GOV_TYPE_TIPS[n.governance_type]} side="right" />
+                      )}
+                    </span>
+                  </Td>
                   <Td className="tabular-nums">{n.total_nodes}</Td>
                   <Td className="tabular-nums">{n.workflow_count}</Td>
                   <Td>
                     <div className="flex flex-wrap gap-1">
                       {n.common_risk_factors?.slice(0, 4).map(f => (
-                        <span key={f} className="px-1.5 py-0 text-xs bg-yellow-50 text-yellow-700 rounded">{f}</span>
+                        <span key={f} className="inline-flex items-center px-1.5 py-0 text-xs bg-yellow-50 text-yellow-700 rounded">
+                          {f}
+                          {RISK_FACTOR_TIPS[f] && <InfoTip content={RISK_FACTOR_TIPS[f]} side="top" size={11} />}
+                        </span>
                       ))}
                     </div>
                   </Td>
