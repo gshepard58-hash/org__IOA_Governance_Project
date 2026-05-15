@@ -1,4 +1,4 @@
-// Explanatory content sourced from docs/Explanatory notes.docx
+// Explanatory content sourced from docs/*.docx
 // Used by InfoTip components across the SPA.
 
 export const help = {
@@ -89,6 +89,52 @@ export const help = {
 
     riskDeprecatedModel:
       'The workflow uses a model version that is no longer maintained or supported. Risks: unpatched vulnerabilities, degraded capability, and compliance gaps if the model falls outside approved usage.',
+  },
+
+  // ── AI Inference page ───────────────────────────────────────────────────
+
+  inference: {
+    pageTitle:
+      'This page represents the transition from "using AI" to "operating and governing AI as an enterprise system." It is an AI inference observability layer — a model execution registry, AI activity ledger, decision audit system, and runtime governance console in one.',
+
+    subtitle:
+      'Three architectural layers: the Model Registry knows what AI systems exist across the organization. Inference Requests tracks every AI call — prompts, timestamps, tokens consumed, workflow origin. Decisions is the most strategic layer: tracking what operational effect AI had, not just that it was used.',
+
+    modelsTab:
+      'AI Asset Inventory — the platform\'s centralized registry of what AI systems exist. Very few organizations currently have this visibility. Each model entry becomes an AI asset with an approved status, risk classification, cost profile, and allowed use cases. This is CMDB for AI systems.',
+
+    requestsTab:
+      'Runtime AI execution telemetry — every inference event becomes observable. Think of it as distributed tracing for AI: every call is tracked with its prompt, timestamp, workflow origin, model used, tokens consumed, and execution time. This is where enterprise AI operations are heading.',
+
+    decisionsTab:
+      'The most strategically valuable layer. Enterprises do not merely care that AI was used — they care what operational effect it had. "AI classified this customer as high priority." "AI recommended escalation." "AI rejected this transaction." This becomes decision traceability: auditability, explainability, and compliance evidence in regulated industries.',
+
+    registerModel:
+      'Adding a model to the registry makes it a governed asset. Unregistered models discovered in workflows are shadow AI — operating outside organizational oversight with no cost tracking, no policy binding, and no audit trail.',
+
+    submitRequest:
+      'Every inference submission is a governed transaction. The platform records what model was used, what input was provided, when it executed, and what decision followed. This creates a complete AI activity ledger for forensics, audit, and cost governance.',
+
+    colId:
+      'Every AI interaction becomes a governed operational event with a unique transaction identifier. This enables later forensic tracing: who invoked it, what workflow triggered it, what prompt was used, what data was involved, what model responded, and what downstream actions occurred.',
+
+    colModel:
+      'Identifies which AI system executed the request. Multi-model governance: your platform can compare cost, latency, accuracy, hallucination rates, security posture, and business outcomes across OpenAI, Claude, Gemini, Ollama, and internal models. This is AI FinOps + AIOps.',
+
+    colStatus:
+      'The operational lifecycle state of the inference. Statuses can evolve to include: queued, running, completed, failed, timeout, rejected, policy_blocked, requires_approval, or hallucination_detected. This becomes AI runtime orchestration governance.',
+
+    colCreated:
+      'Inference execution time enables temporal AI analytics: usage trends, peak inference periods, operational dependency on AI, workflow frequency, model saturation, cost spikes, and incident correlation. This evolves into AI operational observability.',
+
+    modelStatus:
+      'Active: approved for organizational use. Inactive: registered but not permitted to execute. Deprecated: historical record — kept for audit trail but no longer accepting requests. Status transitions are deliberate governance actions, not just operational flags.',
+
+    sanctioned:
+      'A sanctioned model has been reviewed, approved, and is permitted for organizational use. Unsanctioned (shadow AI) models may be operating in workflows without visibility into their outputs, costs, data exposure, or compliance posture.',
+
+    decisions:
+      'Decisions record what the AI influenced — not just that it ran. The outcome, confidence level, and policy applied are all captured. For regulated industries — finance, healthcare, insurance, government — this is the evidence layer that answers: "why did this automated decision happen?"',
   },
 
   // ── Governance page ──────────────────────────────────────────────────────

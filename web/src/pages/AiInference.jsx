@@ -8,6 +8,8 @@ import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Input, Label, Select } from '../components/ui/Input'
+import { InfoTip } from '../components/ui/InfoTip'
+import { help } from '../lib/helpContent'
 
 const modelStatusVariant   = { inactive: 'default', active: 'success', deprecated: 'danger' }
 const requestStatusVariant = { pending: 'warning', completed: 'success', failed: 'danger' }
@@ -197,20 +199,41 @@ export function AiInference() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">AI Inference</h1>
-          <p className="text-sm text-gray-500 mt-1">Model registry, inference requests, and decisions</p>
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center">
+            AI Inference
+            <InfoTip content={help.inference.pageTitle} side="right" size={15} />
+          </h1>
+          <p className="text-sm text-gray-500 mt-1 flex items-center">
+            Model registry, inference requests, and decisions
+            <InfoTip content={help.inference.subtitle} side="bottom" />
+          </p>
         </div>
         <div className="flex gap-2">
-          {tab === 'requests' && <Button variant="secondary" onClick={() => setShowSubmit(true)}><Plus size={16} />Submit Request</Button>}
-          {tab === 'models'   && <Button onClick={() => setShowRegister(true)}><Plus size={16} />Register Model</Button>}
+          {tab === 'requests' && (
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={() => setShowSubmit(true)}><Plus size={16} />Submit Request</Button>
+              <InfoTip content={help.inference.submitRequest} side="bottom" />
+            </div>
+          )}
+          {tab === 'models' && (
+            <div className="flex items-center gap-2">
+              <Button onClick={() => setShowRegister(true)}><Plus size={16} />Register Model</Button>
+              <InfoTip content={help.inference.registerModel} side="bottom" />
+            </div>
+          )}
         </div>
       </div>
 
       <div className="flex gap-1 border-b border-gray-200">
-        {['models','requests','decisions'].map(t => (
-          <button key={t} onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm capitalize transition-colors ${tab === t ? 'border-b-2 border-indigo-600 text-indigo-700 font-medium' : 'text-gray-500 hover:text-gray-700'}`}>
-            {t}
+        {[
+          { key: 'models',    label: 'Models',    tip: help.inference.modelsTab },
+          { key: 'requests',  label: 'Requests',  tip: help.inference.requestsTab },
+          { key: 'decisions', label: 'Decisions', tip: help.inference.decisionsTab },
+        ].map(({ key, label, tip }) => (
+          <button key={key} onClick={() => setTab(key)}
+            className={`flex items-center px-4 py-2 text-sm capitalize transition-colors ${tab === key ? 'border-b-2 border-indigo-600 text-indigo-700 font-medium' : 'text-gray-500 hover:text-gray-700'}`}>
+            {label}
+            <InfoTip content={tip} side="bottom" />
           </button>
         ))}
       </div>
@@ -218,7 +241,14 @@ export function AiInference() {
       {tab === 'models' && (
         <Card>
           <Table>
-            <thead><tr><Th>Name</Th><Th>Version</Th><Th>Status</Th><Th>Endpoint</Th><Th>Actions</Th></tr></thead>
+            <thead><tr>
+              <Th>Name</Th>
+              <Th>Version</Th>
+              <Th><span className="flex items-center">Status<InfoTip content={help.inference.modelStatus} side="bottom" /></span></Th>
+              <Th>Endpoint</Th>
+              <Th><span className="flex items-center">Sanctioned<InfoTip content={help.inference.sanctioned} side="bottom" /></span></Th>
+              <Th>Actions</Th>
+            </tr></thead>
             <tbody>
               {modelsLoading && <tr><Td colSpan={5} className="text-center text-gray-400">Loading…</Td></tr>}
               {models.map(m => (
@@ -227,6 +257,13 @@ export function AiInference() {
                   <Td>{m.version}</Td>
                   <Td><Badge variant={modelStatusVariant[m.status]}>{m.status}</Badge></Td>
                   <Td className="text-xs text-gray-400 truncate max-w-xs">{m.endpoint ?? '—'}</Td>
+                  <Td>
+                    {m.is_sanctioned === false
+                      ? <Badge variant="danger">shadow AI</Badge>
+                      : m.is_sanctioned === true
+                        ? <Badge variant="success">sanctioned</Badge>
+                        : <span className="text-xs text-gray-400">—</span>}
+                  </Td>
                   <Td>
                     <div className="flex gap-2">
                       {m.status !== 'active'     && <Button size="sm" variant="secondary" onClick={() => setModelStatus.mutate({ id: m.id, status: 'active' })}>Activate</Button>}
@@ -244,7 +281,12 @@ export function AiInference() {
       {tab === 'requests' && (
         <Card>
           <Table>
-            <thead><tr><Th>ID</Th><Th>Model</Th><Th>Status</Th><Th>Created</Th></tr></thead>
+            <thead><tr>
+              <Th><span className="flex items-center">ID<InfoTip content={help.inference.colId} side="bottom" /></span></Th>
+              <Th><span className="flex items-center">Model<InfoTip content={help.inference.colModel} side="bottom" /></span></Th>
+              <Th><span className="flex items-center">Status<InfoTip content={help.inference.colStatus} side="bottom" /></span></Th>
+              <Th><span className="flex items-center">Created<InfoTip content={help.inference.colCreated} side="bottom" /></span></Th>
+            </tr></thead>
             <tbody>
               {reqLoading && <tr><Td colSpan={4} className="text-center text-gray-400">Loading…</Td></tr>}
               {requests.map(r => (
@@ -264,7 +306,10 @@ export function AiInference() {
       {tab === 'decisions' && (
         <Card>
           <Table>
-            <thead><tr><Th>Outcome</Th><Th>Confidence</Th><Th>Policy</Th><Th>Created</Th></tr></thead>
+            <thead><tr>
+              <Th><span className="flex items-center">Outcome<InfoTip content={help.inference.decisions} side="bottom" /></span></Th>
+              <Th>Confidence</Th><Th>Policy</Th><Th>Created</Th>
+            </tr></thead>
             <tbody>
               {decisionsLoading && <tr><Td colSpan={4} className="text-center text-gray-400">Loading…</Td></tr>}
               {decisions.map(d => (
