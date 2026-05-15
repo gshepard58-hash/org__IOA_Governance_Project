@@ -4,6 +4,7 @@ import pool from './db.js';
 import analysisRouter  from './src/routes/analysis.js';
 import workflowsRouter from './src/routes/workflows.js';
 import riskRouter      from './src/routes/risk.js';
+import tagsRouter      from './src/routes/tags.js';
 import { recoverOrphanedJobs, startReaper } from './src/lib/reaper.js';
 
 const app  = express();
@@ -18,6 +19,7 @@ app.use(express.json());
 app.use('/workflows', analysisRouter);
 app.use('/workflows', workflowsRouter);
 app.use('/risk',      riskRouter);
+app.use('/tags',      tagsRouter);
 
 app.get('/health', async (_req, res) => {
   try {

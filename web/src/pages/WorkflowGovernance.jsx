@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, Play, Shield, AlertTriangle, GitBranch, Eye, Upload, CheckCircle2, XCircle, Sparkles } from 'lucide-react'
 import { workflowGovernance } from '../lib/api'
+import { useTags } from '../hooks/useTags'
 import { Card, CardHeader, CardContent } from '../components/ui/Card'
 import { Table, Th, Td, Tr } from '../components/ui/Table'
 import { Button } from '../components/ui/Button'
@@ -161,26 +162,14 @@ function WorkflowDetail({ workflowId, onClose }) {
   )
 }
 
-// ── Tag risk preview (mirrors backend TAG_RISK table) ──────────────────────
-const TAG_RISK = {
-  'external-ai':         { score: 90, label: 'External AI', color: 'bg-purple-100 text-purple-700' },
-  'pii':                 { score: 85, label: 'PII Declared', color: 'bg-red-100 text-red-700' },
-  'customer-data':       { score: 70, label: 'Customer Data', color: 'bg-orange-100 text-orange-700' },
-  'shadow-ai':           { score: 100, label: 'Shadow AI', color: 'bg-red-200 text-red-800' },
-  'financial':           { score: 75, label: 'Financial', color: 'bg-orange-100 text-orange-700' },
-  'hipaa':               { score: 95, label: 'HIPAA', color: 'bg-red-100 text-red-700' },
-  'gdpr':                { score: 80, label: 'GDPR', color: 'bg-red-100 text-red-700' },
-  'production':          { score: 40, label: 'Production', color: 'bg-yellow-100 text-yellow-700' },
-  'executive-reporting': { score: 30, label: 'Executive Reporting', color: 'bg-blue-100 text-blue-700' },
-  'credential':          { score: 65, label: 'Credential', color: 'bg-orange-100 text-orange-700' },
-}
-
-function TagBadge({ name }) {
-  const meta = TAG_RISK[name.toLowerCase()]
+function TagBadge({ name, tagMap = {} }) {
+  const meta = tagMap[name.toLowerCase()]
   const style = meta?.color ?? 'bg-gray-100 text-gray-600'
   return (
     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${style}`}>
-      {meta && <span className="font-bold">{meta.score}</span>}
+      {meta?.role === 'governance' && meta.risk_score != null && (
+        <span className="font-bold">{meta.risk_score}</span>
+      )}
       {name}
     </span>
   )
@@ -296,6 +285,8 @@ function ImportModal({ onClose, onImported }) {
   const [selected, setSelected] = useState(null)
   const [result,   setResult]   = useState(null)
 
+  const { tagMap, folderTags } = useTags()
+
   const { data: n8nList = [], isLoading, error: listError } = useQuery({
     queryKey: ['n8n-workflows'],
     queryFn:  workflowGovernance.n8nWorkflows,
@@ -307,17 +298,21 @@ function ImportModal({ onClose, onImported }) {
     onSuccess: data => setResult(data),
   })
 
-  // tag preview helpers
-  const previewTags    = selected?.tags ?? []
-  const matchedTags    = previewTags.filter(n => TAG_RISK[n.toLowerCase()])
-  const unknownTags    = previewTags.filter(n => !TAG_RISK[n.toLowerCase()])
-  const previewScore   = matchedTags.length
+  // tag preview helpers — only governance-role tags with risk scores contribute
+  const previewTags       = selected?.tags ?? []
+  const folderTagNames    = new Set(folderTags.map(t => t.name.toLowerCase()))
+  const govMatchedTags    = previewTags.filter(n => {
+    const meta = tagMap[n.toLowerCase()]
+    return meta?.role === 'governance' && meta.risk_score != null
+  })
+  const unknownTags       = previewTags.filter(n => !tagMap[n.toLowerCase()])
+  const previewScore      = govMatchedTags.length
     ? Math.min(100, Math.round(
-        matchedTags.reduce((s, n) => s + (TAG_RISK[n.toLowerCase()]?.score ?? 0), 0) / matchedTags.length
-        + (matchedTags.length - 1) * 5
+        govMatchedTags.reduce((s, n) => s + (tagMap[n.toLowerCase()]?.risk_score ?? 0), 0) / govMatchedTags.length
+        + (govMatchedTags.length - 1) * 5
       ))
     : null
-  const previewLevel   = previewScore == null ? null
+  const previewLevel = previewScore == null ? null
     : previewScore < 30 ? 'LOW' : previewScore < 60 ? 'MEDIUM' : previewScore < 80 ? 'HIGH' : 'CRITICAL'
 
   return (
@@ -334,9 +329,6 @@ function ImportModal({ onClose, onImported }) {
                 Risk score: <strong>{result.risk_score}</strong> —{' '}
                 <Badge variant={riskVariant[result.risk_level]}>{result.risk_level}</Badge>
               </div>
-              {result.project_name && (
-                <div className="text-xs text-green-600 mt-1">Project: {result.project_name}</div>
-              )}
             </div>
           </div>
 
@@ -383,11 +375,11 @@ function ImportModal({ onClose, onImported }) {
         /* ── Picker panel ── */
         <div className="space-y-4">
 
-          {/* workflow list — grouped by project */}
+          {/* workflow list — grouped by folder tags */}
           <div>
             <div className="text-xs font-semibold text-gray-500 uppercase mb-2">Select a workflow from n8n</div>
             {isLoading && <p className="text-sm text-gray-400 py-4 text-center">Loading workflows…</p>}
-            {listError  && (
+            {listError && (
               <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">
                 {listError.message}
               </div>
@@ -396,14 +388,22 @@ function ImportModal({ onClose, onImported }) {
               if (n8nList.length === 0) {
                 return <p className="text-sm text-gray-400 py-4 text-center">No workflows found in n8n</p>
               }
-              // Group by project_name; null → 'Personal / No Project'
-              const groups = n8nList.reduce((acc, wf) => {
-                const key = wf.project_name || '__none__'
-                if (!acc[key]) acc[key] = []
-                acc[key].push(wf)
-                return acc
-              }, {})
-              // Sort: named projects first (alpha), ungrouped last
+              // Group by folder-role tags; workflows with no folder tag go to '__none__'
+              const groups = {}
+              for (const wf of n8nList) {
+                const wfFolderTags = (wf.tags ?? []).filter(t => folderTagNames.has(t.toLowerCase()))
+                if (wfFolderTags.length === 0) {
+                  if (!groups['__none__']) groups['__none__'] = []
+                  groups['__none__'].push(wf)
+                } else {
+                  for (const tag of wfFolderTags) {
+                    const key = tag.toLowerCase()
+                    if (!groups[key]) groups[key] = []
+                    groups[key].push(wf)
+                  }
+                }
+              }
+              // Sort: folder tags alpha (using display name from tagMap), ungrouped last
               const sortedKeys = Object.keys(groups).sort((a, b) => {
                 if (a === '__none__') return 1
                 if (b === '__none__') return -1
@@ -415,7 +415,7 @@ function ImportModal({ onClose, onImported }) {
                     <div key={key}>
                       <div className="sticky top-0 z-10 px-4 py-1.5 bg-gray-100 border-b border-gray-200 flex items-center justify-between">
                         <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-                          {key === '__none__' ? 'Personal / No Project' : key}
+                          {key === '__none__' ? 'Untagged' : (tagMap[key]?.name ?? key)}
                         </span>
                         <span className="text-xs text-gray-400">{groups[key].length}</span>
                       </div>
@@ -435,7 +435,7 @@ function ImportModal({ onClose, onImported }) {
                           </div>
                           {wf.tags?.length > 0 && (
                             <div className="flex flex-wrap gap-1 mt-1.5">
-                              {wf.tags.map(t => <TagBadge key={t} name={t} />)}
+                              {wf.tags.map(t => <TagBadge key={t} name={t} tagMap={tagMap} />)}
                             </div>
                           )}
                         </button>
@@ -463,17 +463,17 @@ function ImportModal({ onClose, onImported }) {
                 )}
               </div>
 
-              {matchedTags.length > 0 && (
+              {govMatchedTags.length > 0 && (
                 <div>
                   <div className="text-xs font-semibold text-gray-500 uppercase mb-1.5">Governance signals from tags</div>
                   <div className="flex flex-wrap gap-1.5">
-                    {matchedTags.map(n => <TagBadge key={n} name={n} />)}
+                    {govMatchedTags.map(n => <TagBadge key={n} name={n} tagMap={tagMap} />)}
                   </div>
                 </div>
               )}
               {unknownTags.length > 0 && (
                 <div className="text-xs text-gray-400">
-                  Also tagged: {unknownTags.join(', ')} — no risk mapping
+                  Also tagged: {unknownTags.join(', ')} — no registry mapping
                 </div>
               )}
             </div>

@@ -74,6 +74,14 @@ export const telemetry = {
   summary:  (params) => api.get(`/telemetry/metrics/summary?${new URLSearchParams(params ?? {})}`),
 }
 
+// --- Tag Registry ---
+export const tags = {
+  list:   ()         => api.get('/workflow-governance/tags'),
+  create: (body)     => api.post('/workflow-governance/tags', body),
+  update: (id, body) => api.put(`/workflow-governance/tags/${id}`, body),
+  remove: (id)       => api.delete(`/workflow-governance/tags/${id}`),
+}
+
 // --- Workflow Governance ---
 export const workflowGovernance = {
   listWorkflows:  (params) => api.get(`/workflow-governance/workflows?${new URLSearchParams(params ?? {})}`),
