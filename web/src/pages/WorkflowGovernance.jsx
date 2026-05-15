@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw, Play, Shield, AlertTriangle, GitBranch, Eye } from 'lucide-react'
+import { RefreshCw, Play, Shield, AlertTriangle, GitBranch, Eye, Upload, CheckCircle2, XCircle } from 'lucide-react'
 import { workflowGovernance } from '../lib/api'
 import { Card, CardHeader, CardContent } from '../components/ui/Card'
 import { Table, Th, Td, Tr } from '../components/ui/Table'
@@ -159,6 +159,198 @@ function WorkflowDetail({ workflowId, onClose }) {
   )
 }
 
+// ── Tag risk preview (mirrors backend TAG_RISK table) ──────────────────────
+const TAG_RISK = {
+  'external-ai':         { score: 90, label: 'External AI', color: 'bg-purple-100 text-purple-700' },
+  'pii':                 { score: 85, label: 'PII Declared', color: 'bg-red-100 text-red-700' },
+  'customer-data':       { score: 70, label: 'Customer Data', color: 'bg-orange-100 text-orange-700' },
+  'shadow-ai':           { score: 100, label: 'Shadow AI', color: 'bg-red-200 text-red-800' },
+  'financial':           { score: 75, label: 'Financial', color: 'bg-orange-100 text-orange-700' },
+  'hipaa':               { score: 95, label: 'HIPAA', color: 'bg-red-100 text-red-700' },
+  'gdpr':                { score: 80, label: 'GDPR', color: 'bg-red-100 text-red-700' },
+  'production':          { score: 40, label: 'Production', color: 'bg-yellow-100 text-yellow-700' },
+  'executive-reporting': { score: 30, label: 'Executive Reporting', color: 'bg-blue-100 text-blue-700' },
+  'credential':          { score: 65, label: 'Credential', color: 'bg-orange-100 text-orange-700' },
+}
+
+function TagBadge({ name }) {
+  const meta = TAG_RISK[name.toLowerCase()]
+  const style = meta?.color ?? 'bg-gray-100 text-gray-600'
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${style}`}>
+      {meta && <span className="font-bold">{meta.score}</span>}
+      {name}
+    </span>
+  )
+}
+
+// ── Import from n8n JSON ────────────────────────────────────────────────────
+function ImportModal({ onClose, onImported }) {
+  const [raw, setRaw]         = useState('')
+  const [parsed, setParsed]   = useState(null)
+  const [parseErr, setParseErr] = useState('')
+  const [result, setResult]   = useState(null)
+
+  const importMutation = useMutation({
+    mutationFn: workflowGovernance.importWorkflow,
+    onSuccess: data => setResult(data),
+  })
+
+  const tryParse = useCallback((text) => {
+    setParseErr('')
+    setParsed(null)
+    if (!text.trim()) return
+    try {
+      const obj = JSON.parse(text)
+      if (!obj.id || !obj.name) { setParseErr('JSON must include "id" and "name" fields'); return }
+      setParsed(obj)
+    } catch {
+      setParseErr('Invalid JSON — paste the full workflow export from n8n')
+    }
+  }, [])
+
+  const tagNames = parsed?.tags?.map(t => (typeof t === 'string' ? t : t?.name ?? '')) ?? []
+  const matchedTags = tagNames.filter(n => TAG_RISK[n.toLowerCase()])
+  const unknownTags = tagNames.filter(n => !TAG_RISK[n.toLowerCase()])
+  const previewScore = matchedTags.length
+    ? Math.min(100, Math.round(
+        matchedTags.reduce((s, n) => s + (TAG_RISK[n.toLowerCase()]?.score ?? 0), 0) / matchedTags.length
+        + (matchedTags.length - 1) * 5
+      ))
+    : null
+  const previewLevel = previewScore == null ? null
+    : previewScore < 30 ? 'LOW' : previewScore < 60 ? 'MEDIUM' : previewScore < 80 ? 'HIGH' : 'CRITICAL'
+
+  return (
+    <Modal title="Import n8n Workflow" onClose={onClose}>
+      {result ? (
+        /* ── Success panel ── */
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 p-4 bg-green-50 border border-green-200 rounded-lg">
+            <CheckCircle2 size={22} className="text-green-600 shrink-0" />
+            <div>
+              <div className="font-semibold text-green-800">{result.name} imported successfully</div>
+              <div className="text-sm text-green-700 mt-0.5">
+                Risk score: <strong>{result.risk_score}</strong> — <strong>{result.risk_level}</strong>
+              </div>
+            </div>
+          </div>
+
+          {result.tag_dimension?.factors?.length > 0 && (
+            <div>
+              <div className="text-xs font-semibold text-gray-500 uppercase mb-2">Tag-driven risk factors</div>
+              <ul className="space-y-1">
+                {result.tag_dimension.factors.map(f => (
+                  <li key={f} className="text-sm text-gray-700 flex items-start gap-2">
+                    <span className="text-red-400 mt-0.5 shrink-0">•</span>{f}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {result.top_risk_factors?.length > 0 && (
+            <div>
+              <div className="text-xs font-semibold text-gray-500 uppercase mb-2">Top overall risk factors</div>
+              <ul className="space-y-1">
+                {result.top_risk_factors.map(f => (
+                  <li key={f} className="text-sm text-gray-700 flex items-start gap-2">
+                    <span className="text-orange-400 mt-0.5 shrink-0">•</span>{f}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button
+              onClick={() => { onImported(); onClose() }}
+              className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700"
+            >
+              View in Workflows
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* ── Input panel ── */
+        <div className="space-y-4">
+          <p className="text-sm text-gray-600">
+            Export a workflow from n8n (<strong>⋯ → Export → JSON</strong>), then paste the full JSON here.
+            Tags are automatically mapped to governance risk dimensions.
+          </p>
+
+          <div>
+            <textarea
+              className="w-full h-40 px-3 py-2 text-xs font-mono border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+              placeholder='{ "id": "0VO53zUW6Ws8c67l", "name": "E-Mail Report Publisher", "tags": [...], "nodes": [...] }'
+              value={raw}
+              onChange={e => { setRaw(e.target.value); tryParse(e.target.value) }}
+            />
+            {parseErr && (
+              <div className="flex items-center gap-2 text-xs text-red-600 mt-1">
+                <XCircle size={13} />{parseErr}
+              </div>
+            )}
+          </div>
+
+          {/* Preview */}
+          {parsed && (
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-semibold text-gray-800">{parsed.name}</div>
+                  <div className="text-xs text-gray-500 mt-0.5">n8n ID: {parsed.id}</div>
+                </div>
+                {previewLevel && (
+                  <Badge variant={riskVariant[previewLevel]}>
+                    ~{previewScore} {previewLevel}
+                  </Badge>
+                )}
+              </div>
+
+              {tagNames.length > 0 && (
+                <div>
+                  <div className="text-xs font-semibold text-gray-500 uppercase mb-1.5">Governance Tags</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {tagNames.map(n => <TagBadge key={n} name={n} />)}
+                  </div>
+                  {unknownTags.length > 0 && (
+                    <div className="text-xs text-gray-400 mt-1">
+                      {unknownTags.join(', ')} — not mapped to risk dimensions
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="text-xs text-gray-500">
+                {parsed.nodes?.length ?? 0} nodes · {parsed.connections ? Object.keys(parsed.connections).length : 0} connections
+              </div>
+            </div>
+          )}
+
+          {importMutation.error && (
+            <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">
+              {importMutation.error.message}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">Cancel</button>
+            <button
+              disabled={!parsed || importMutation.isPending}
+              onClick={() => importMutation.mutate(parsed)}
+              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-40"
+            >
+              <Upload size={14} />
+              {importMutation.isPending ? 'Importing…' : 'Import & Score'}
+            </button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
 // ── Page ───────────────────────────────────────────────────────────────────
 export function WorkflowGovernance() {
   const qc = useQueryClient()
@@ -166,6 +358,7 @@ export function WorkflowGovernance() {
   const [riskFilter, setRiskFilter] = useState('')
   const [activeFilter, setActiveFilter] = useState('')
   const [selectedId, setSelectedId] = useState(null)
+  const [showImport, setShowImport] = useState(false)
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
     queryKey: ['wf-risk-summary'],
@@ -222,13 +415,15 @@ export function WorkflowGovernance() {
           <h1 className="text-2xl font-bold text-gray-900">Workflow Governance</h1>
           <p className="text-sm text-gray-500 mt-1">n8n workflow risk scoring, PII detection, and policy enforcement</p>
         </div>
-        <Button
-          onClick={() => discover.mutate()}
-          disabled={discover.isPending}
-        >
-          <RefreshCw size={15} className={discover.isPending ? 'animate-spin' : ''} />
-          {discover.isPending ? 'Discovering…' : 'Discover Workflows'}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => setShowImport(true)}>
+            <Upload size={15} />Import from n8n
+          </Button>
+          <Button onClick={() => discover.mutate()} disabled={discover.isPending}>
+            <RefreshCw size={15} className={discover.isPending ? 'animate-spin' : ''} />
+            {discover.isPending ? 'Discovering…' : 'Discover Workflows'}
+          </Button>
+        </div>
       </div>
 
       {/* Discover result feedback */}
@@ -477,6 +672,16 @@ export function WorkflowGovernance() {
       )}
 
       {selectedId && <WorkflowDetail workflowId={selectedId} onClose={() => setSelectedId(null)} />}
+      {showImport && (
+        <ImportModal
+          onClose={() => setShowImport(false)}
+          onImported={() => {
+            qc.invalidateQueries({ queryKey: ['workflows'] })
+            qc.invalidateQueries({ queryKey: ['wf-risk-summary'] })
+            setTab('workflows')
+          }}
+        />
+      )}
     </div>
   )
 }
