@@ -43,6 +43,15 @@ async function getWorkflow(id) {
   return request(`/workflows/${id}`);
 }
 
+// Fetch all projects — returns [{ id, name, type, ... }]
+// Falls back to empty array on 404 (n8n instances that don't support projects)
+async function listProjects() {
+  const data = await request('/projects').catch(() => null);
+  if (!data) return [];
+  // API may return { data: [...] } or a plain array depending on version
+  return Array.isArray(data) ? data : (data.data || []);
+}
+
 // Fetch recent executions for a workflow
 async function getExecutions(workflowId, { limit = 20 } = {}) {
   const data = await request(`/executions?workflowId=${workflowId}&limit=${limit}&includeData=false`);
@@ -55,4 +64,4 @@ async function listCredentials() {
   return data?.data || [];
 }
 
-export default { listWorkflows, getWorkflow, getExecutions, listCredentials };
+export default { listWorkflows, getWorkflow, listProjects, getExecutions, listCredentials };

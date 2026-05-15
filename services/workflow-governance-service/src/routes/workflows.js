@@ -12,22 +12,24 @@ const wrap = fn => (req, res) => fn(req, res).catch(err => res.status(500).json(
 // ── GET /workflows ─────────────────────────────────────────────────────────
 // List all discovered workflows with optional filters
 router.get('/', wrap(async (req, res) => {
-  const { risk_level, active, limit = 50, offset = 0 } = req.query;
+  const { risk_level, active, project_id, limit = 50, offset = 0 } = req.query;
   const params = [];
   const where = [];
 
-  if (risk_level) { params.push(risk_level); where.push(`risk_level = $${params.length}`); }
+  if (risk_level)  { params.push(risk_level);        where.push(`risk_level  = $${params.length}`); }
   if (active !== undefined) { params.push(active === 'true'); where.push(`active = $${params.length}`); }
+  if (project_id)  { params.push(project_id);        where.push(`project_id  = $${params.length}`); }
 
   const whereClause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   params.push(Math.min(Number(limit) || 50, 200));
   params.push(Number(offset) || 0);
 
   const { rows } = await pool.query(
-    `SELECT id, name, n8n_id, active, risk_score, risk_level, tags, discovered_at, scored_at, policies_applied
+    `SELECT id, name, n8n_id, active, risk_score, risk_level, tags,
+            project_id, project_name, discovered_at, scored_at, policies_applied
        FROM workflow_governance.workflows
        ${whereClause}
-       ORDER BY risk_score DESC NULLS LAST
+       ORDER BY project_name NULLS LAST, risk_score DESC NULLS LAST
        LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
   );
@@ -35,23 +37,41 @@ router.get('/', wrap(async (req, res) => {
 }));
 
 // ── GET /workflows/n8n ────────────────────────────────────────────────────
-// Lightweight list from n8n API — id, name, tags, active only. For the SPA picker.
+// Lightweight list from n8n API enriched with project names. For the SPA picker.
 router.get('/n8n', wrap(async (req, res) => {
-  const workflows = await n8nClient.listWorkflows();
+  // Fetch workflows and projects in parallel; projects may not be supported
+  const [workflows, projects] = await Promise.all([
+    n8nClient.listWorkflows(),
+    n8nClient.listProjects(),
+  ]);
+
+  // Build a projectId → name lookup
+  const projectMap = Object.fromEntries(projects.map(p => [p.id, p.name]));
+
   const list = workflows.map(wf => ({
-    id:     wf.id,
-    name:   wf.name,
-    active: wf.active ?? true,
-    tags:   (wf.tags || []).map(t => (typeof t === 'string' ? t : t?.name ?? '')).filter(Boolean),
-    updatedAt: wf.updatedAt,
+    id:          wf.id,
+    name:        wf.name,
+    active:      wf.active ?? true,
+    tags:        (wf.tags || []).map(t => (typeof t === 'string' ? t : t?.name ?? '')).filter(Boolean),
+    project_id:  wf.projectId   || wf.project_id   || null,
+    project_name: wf.projectId  ? (projectMap[wf.projectId] ?? null)
+                 : wf.project_id ? (projectMap[wf.project_id] ?? null)
+                 : null,
+    updatedAt:   wf.updatedAt,
   }));
+
   res.json(list);
 }));
 
 // ── POST /workflows/discover ───────────────────────────────────────────────
 // Pull all workflows from n8n, classify, score, and upsert to DB
 router.post('/discover', wrap(async (req, res) => {
-  const workflows = await n8nClient.listWorkflows();
+  // Fetch workflows and projects in parallel
+  const [workflows, projects] = await Promise.all([
+    n8nClient.listWorkflows(),
+    n8nClient.listProjects(),
+  ]);
+  const projectMap = Object.fromEntries(projects.map(p => [p.id, p.name]));
   const results = [];
 
   for (const wf of workflows) {
@@ -66,21 +86,27 @@ router.post('/discover', wrap(async (req, res) => {
       // Score risk
       const riskScore = scorer.scoreWorkflow(metadata);
 
+      const projectId   = wf.projectId || wf.project_id || null;
+      const projectName = projectId ? (projectMap[projectId] ?? null) : null;
+
       // Upsert workflow record
       const { rows: [stored] } = await pool.query(
         `INSERT INTO workflow_governance.workflows
            (id, name, n8n_id, active, owner_id, tags, metadata_json,
-            risk_score, risk_level, risk_breakdown_json, scored_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW(),NOW())
+            risk_score, risk_level, risk_breakdown_json,
+            project_id, project_name, scored_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW())
          ON CONFLICT (n8n_id) DO UPDATE
-           SET name             = EXCLUDED.name,
-               active           = EXCLUDED.active,
-               metadata_json    = EXCLUDED.metadata_json,
-               risk_score       = EXCLUDED.risk_score,
-               risk_level       = EXCLUDED.risk_level,
+           SET name                = EXCLUDED.name,
+               active              = EXCLUDED.active,
+               metadata_json       = EXCLUDED.metadata_json,
+               risk_score          = EXCLUDED.risk_score,
+               risk_level          = EXCLUDED.risk_level,
                risk_breakdown_json = EXCLUDED.risk_breakdown_json,
-               scored_at        = NOW(),
-               updated_at       = NOW()
+               project_id          = EXCLUDED.project_id,
+               project_name        = EXCLUDED.project_name,
+               scored_at           = NOW(),
+               updated_at          = NOW()
          RETURNING *`,
         [
           wf.id, wf.name, wf.id, wf.active ?? true,
@@ -90,6 +116,8 @@ router.post('/discover', wrap(async (req, res) => {
           riskScore.risk_score,
           riskScore.risk_level,
           JSON.stringify(riskScore),
+          projectId,
+          projectName,
         ]
       );
 
@@ -142,7 +170,10 @@ router.post('/import', wrap(async (req, res) => {
   const { n8n_id } = req.body;
   if (!n8n_id) return res.status(400).json({ error: 'n8n_id is required' });
 
-  const definition = await n8nClient.getWorkflow(n8n_id);
+  const [definition, projects] = await Promise.all([
+    n8nClient.getWorkflow(n8n_id),
+    n8nClient.listProjects(),
+  ]);
   if (!definition) return res.status(404).json({ error: `Workflow ${n8n_id} not found in n8n` });
 
   // Normalize tags: n8n returns [{id,name,...}] — extract names for TEXT[] column
@@ -150,14 +181,19 @@ router.post('/import', wrap(async (req, res) => {
     .map(t => (typeof t === 'string' ? t : t?.name ?? ''))
     .filter(Boolean);
 
+  const projectMap  = Object.fromEntries(projects.map(p => [p.id, p.name]));
+  const projectId   = definition.projectId || definition.project_id || null;
+  const projectName = projectId ? (projectMap[projectId] ?? null) : null;
+
   const metadata  = extractor.extract(definition);
   const riskScore = scorer.scoreWorkflow(metadata, tagNames);
 
   const { rows: [stored] } = await pool.query(
     `INSERT INTO workflow_governance.workflows
        (id, name, n8n_id, active, tags, metadata_json,
-        risk_score, risk_level, risk_breakdown_json, scored_at, updated_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW(),NOW())
+        risk_score, risk_level, risk_breakdown_json,
+        project_id, project_name, scored_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,NOW(),NOW())
      ON CONFLICT (n8n_id) DO UPDATE
        SET name                = EXCLUDED.name,
            active              = EXCLUDED.active,
@@ -166,6 +202,8 @@ router.post('/import', wrap(async (req, res) => {
            risk_score          = EXCLUDED.risk_score,
            risk_level          = EXCLUDED.risk_level,
            risk_breakdown_json = EXCLUDED.risk_breakdown_json,
+           project_id          = EXCLUDED.project_id,
+           project_name        = EXCLUDED.project_name,
            scored_at           = NOW(),
            updated_at          = NOW()
      RETURNING *`,
@@ -176,6 +214,8 @@ router.post('/import', wrap(async (req, res) => {
       JSON.stringify(metadata),
       riskScore.risk_score, riskScore.risk_level,
       JSON.stringify(riskScore),
+      projectId,
+      projectName,
     ]
   );
 
@@ -212,13 +252,15 @@ router.post('/import', wrap(async (req, res) => {
   await cache.del('workflow:list');
 
   res.status(201).json({
-    id: stored.id,
-    name: stored.name,
-    risk_score: stored.risk_score,
-    risk_level: stored.risk_level,
-    tags: tagNames,
+    id:               stored.id,
+    name:             stored.name,
+    risk_score:       stored.risk_score,
+    risk_level:       stored.risk_level,
+    tags:             tagNames,
+    project_id:       stored.project_id,
+    project_name:     stored.project_name,
     top_risk_factors: riskScore.top_risk_factors,
-    tag_dimension: riskScore.dimensions?.governance_tags,
+    tag_dimension:    riskScore.dimensions?.governance_tags,
   });
 }));
 

@@ -80,6 +80,10 @@ export const workflowGovernance = {
   getWorkflow:    (id)     => api.get(`/workflow-governance/workflows/${id}`),
   discover:       ()       => api.post('/workflow-governance/workflows/discover', {}),
   n8nWorkflows:   ()       => api.get('/workflow-governance/workflows/n8n'),
+  n8nProjects:    ()       => api.get('/workflow-governance/workflows/n8n').then(list =>
+                               [...new Map(list.filter(w => w.project_id)
+                                 .map(w => [w.project_id, { id: w.project_id, name: w.project_name }]))
+                                 .values()]),
   importWorkflow: (body)   => api.post('/workflow-governance/workflows/import', body),
   scoreWorkflow:    (id)     => api.post(`/workflow-governance/workflows/${id}/score`, {}),
   applyPolicies:    (id)     => api.post(`/workflow-governance/workflows/${id}/policies/apply`, {}),

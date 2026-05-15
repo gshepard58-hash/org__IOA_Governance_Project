@@ -334,6 +334,9 @@ function ImportModal({ onClose, onImported }) {
                 Risk score: <strong>{result.risk_score}</strong> —{' '}
                 <Badge variant={riskVariant[result.risk_level]}>{result.risk_level}</Badge>
               </div>
+              {result.project_name && (
+                <div className="text-xs text-green-600 mt-1">Project: {result.project_name}</div>
+              )}
             </div>
           </div>
 
@@ -380,7 +383,7 @@ function ImportModal({ onClose, onImported }) {
         /* ── Picker panel ── */
         <div className="space-y-4">
 
-          {/* workflow list */}
+          {/* workflow list — grouped by project */}
           <div>
             <div className="text-xs font-semibold text-gray-500 uppercase mb-2">Select a workflow from n8n</div>
             {isLoading && <p className="text-sm text-gray-400 py-4 text-center">Loading workflows…</p>}
@@ -389,34 +392,59 @@ function ImportModal({ onClose, onImported }) {
                 {listError.message}
               </div>
             )}
-            {!isLoading && !listError && (
-              <div className="max-h-56 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100">
-                {n8nList.length === 0 && (
-                  <p className="text-sm text-gray-400 py-4 text-center">No workflows found in n8n</p>
-                )}
-                {n8nList.map(wf => (
-                  <button
-                    key={wf.id}
-                    onClick={() => setSelected(wf)}
-                    className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors ${
-                      selected?.id === wf.id ? 'bg-indigo-50 border-l-2 border-indigo-500' : ''
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-gray-800 truncate">{wf.name}</span>
-                      <Badge variant={wf.active ? 'success' : 'default'} className="shrink-0">
-                        {wf.active ? 'active' : 'inactive'}
-                      </Badge>
-                    </div>
-                    {wf.tags?.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1.5">
-                        {wf.tags.map(t => <TagBadge key={t} name={t} />)}
+            {!isLoading && !listError && (() => {
+              if (n8nList.length === 0) {
+                return <p className="text-sm text-gray-400 py-4 text-center">No workflows found in n8n</p>
+              }
+              // Group by project_name; null → 'Personal / No Project'
+              const groups = n8nList.reduce((acc, wf) => {
+                const key = wf.project_name || '__none__'
+                if (!acc[key]) acc[key] = []
+                acc[key].push(wf)
+                return acc
+              }, {})
+              // Sort: named projects first (alpha), ungrouped last
+              const sortedKeys = Object.keys(groups).sort((a, b) => {
+                if (a === '__none__') return 1
+                if (b === '__none__') return -1
+                return a.localeCompare(b)
+              })
+              return (
+                <div className="max-h-64 overflow-y-auto border border-gray-200 rounded-lg">
+                  {sortedKeys.map(key => (
+                    <div key={key}>
+                      <div className="sticky top-0 z-10 px-4 py-1.5 bg-gray-100 border-b border-gray-200 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
+                          {key === '__none__' ? 'Personal / No Project' : key}
+                        </span>
+                        <span className="text-xs text-gray-400">{groups[key].length}</span>
                       </div>
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
+                      {groups[key].map(wf => (
+                        <button
+                          key={wf.id}
+                          onClick={() => setSelected(wf)}
+                          className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors border-b border-gray-100 last:border-0 ${
+                            selected?.id === wf.id ? 'bg-indigo-50 border-l-2 border-indigo-500' : ''
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-medium text-gray-800 truncate">{wf.name}</span>
+                            <Badge variant={wf.active ? 'success' : 'default'} className="shrink-0">
+                              {wf.active ? 'active' : 'inactive'}
+                            </Badge>
+                          </div>
+                          {wf.tags?.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {wf.tags.map(t => <TagBadge key={t} name={t} />)}
+                            </div>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )
+            })()}
           </div>
 
           {/* tag preview for selected workflow */}
@@ -502,9 +530,10 @@ export function WorkflowGovernance() {
   const [tab, setTab] = useState('summary')
   const [riskFilter, setRiskFilter] = useState('')
   const [activeFilter, setActiveFilter] = useState('')
-  const [selectedId,  setSelectedId]  = useState(null)
-  const [showImport,  setShowImport]  = useState(false)
-  const [analyzing,   setAnalyzing]   = useState(null) // { id, name }
+  const [selectedId,    setSelectedId]    = useState(null)
+  const [showImport,    setShowImport]    = useState(false)
+  const [analyzing,     setAnalyzing]     = useState(null) // { id, name }
+  const [projectFilter, setProjectFilter] = useState('')
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
     queryKey: ['wf-risk-summary'],
@@ -514,13 +543,20 @@ export function WorkflowGovernance() {
   })
 
   const { data: workflows = [], isLoading: wfLoading } = useQuery({
-    queryKey: ['workflows', riskFilter, activeFilter],
+    queryKey: ['workflows', riskFilter, activeFilter, projectFilter],
     queryFn: () => workflowGovernance.listWorkflows({
-      ...(riskFilter   && { risk_level: riskFilter }),
+      ...(riskFilter     && { risk_level: riskFilter }),
       ...(activeFilter !== '' && { active: activeFilter }),
+      ...(projectFilter  && { project_id: projectFilter }),
     }),
     enabled: tab === 'workflows',
   })
+
+  // Derive unique projects from loaded workflows for the filter dropdown
+  const projectOptions = [...new Map(
+    workflows.filter(w => w.project_id)
+      .map(w => [w.project_id, { id: w.project_id, name: w.project_name }])
+  ).values()]
 
   const { data: nodes = [], isLoading: nodesLoading } = useQuery({
     queryKey: ['wf-risk-nodes'],
@@ -728,7 +764,16 @@ export function WorkflowGovernance() {
       {tab === 'workflows' && (
         <Card>
           <CardHeader className="flex items-center gap-3 flex-wrap">
-            <span className="text-sm font-medium text-gray-700">Risk:</span>
+            {projectOptions.length > 0 && (
+              <>
+                <span className="text-sm font-medium text-gray-700">Project:</span>
+                <Select value={projectFilter} onChange={e => setProjectFilter(e.target.value)} className="w-44">
+                  <option value="">All projects</option>
+                  {projectOptions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              </>
+            )}
+            <span className="text-sm font-medium text-gray-700 ml-2">Risk:</span>
             <Select value={riskFilter} onChange={e => setRiskFilter(e.target.value)} className="w-36">
               <option value="">All levels</option>
               {['LOW','MEDIUM','HIGH','CRITICAL'].map(l => <option key={l}>{l}</option>)}
@@ -742,14 +787,19 @@ export function WorkflowGovernance() {
           </CardHeader>
           <Table>
             <thead><tr>
-              <Th>Name</Th><Th>Risk Level</Th><Th>Score</Th>
+              <Th>Name</Th><Th>Project</Th><Th>Risk Level</Th><Th>Score</Th>
               <Th>Status</Th><Th>Policies</Th><Th>Scored</Th><Th />
             </tr></thead>
             <tbody>
-              {wfLoading && <tr><Td colSpan={7} className="text-center text-gray-400">Loading…</Td></tr>}
+              {wfLoading && <tr><Td colSpan={8} className="text-center text-gray-400">Loading…</Td></tr>}
               {workflows.map(w => (
                 <Tr key={w.id}>
                   <Td className="font-medium text-gray-900 max-w-xs truncate">{w.name}</Td>
+                  <Td>
+                    {w.project_name
+                      ? <span className="px-2 py-0.5 text-xs bg-indigo-50 text-indigo-700 rounded-full border border-indigo-100">{w.project_name}</span>
+                      : <span className="text-xs text-gray-300">—</span>}
+                  </Td>
                   <Td>
                     {w.risk_level
                       ? <Badge variant={riskVariant[w.risk_level]}>{w.risk_level}</Badge>
@@ -803,7 +853,7 @@ export function WorkflowGovernance() {
                 </Tr>
               ))}
               {!wfLoading && workflows.length === 0 && (
-                <tr><Td colSpan={7} className="text-center text-gray-400">
+                <tr><Td colSpan={8} className="text-center text-gray-400">
                   No workflows found. Run <strong>Discover Workflows</strong> first.
                 </Td></tr>
               )}
