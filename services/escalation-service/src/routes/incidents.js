@@ -68,13 +68,13 @@ router.patch('/:id/status', wrap(async (req, res) => {
   }
 
   const timestamps = {
-    acknowledged: 'acknowledged_at = NOW(),',
-    resolved:     'resolved_at = NOW(),',
+    acknowledged: ', acknowledged_at = NOW()',
+    resolved:     ', resolved_at = NOW()',
     closed:       '',
   };
 
   const { rows: [incident] } = await pool.query(
-    `UPDATE incidents SET status = $1, ${timestamps[status] ?? ''} WHERE id = $2 RETURNING *`,
+    `UPDATE incidents SET status = $1${timestamps[status] ?? ''} WHERE id = $2 RETURNING *`,
     [status, req.params.id]
   );
   res.json(incident);
