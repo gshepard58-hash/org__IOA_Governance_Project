@@ -46,3 +46,6 @@ coverage/
 # Misc
 *.local
 .cache/
+
+# Secret overrides — contains API keys
+docker-compose.override.yml

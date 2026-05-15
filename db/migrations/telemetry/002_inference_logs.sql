@@ -14,6 +14,11 @@ SELECT create_hypertable(
   if_not_exists => TRUE
 );
 
+ALTER TABLE telemetry.inference_logs SET (
+  timescaledb.compress,
+  timescaledb.compress_segmentby = 'model_name'
+);
+
 SELECT add_compression_policy('telemetry.inference_logs', INTERVAL '7 days',  if_not_exists => TRUE);
 SELECT add_retention_policy(  'telemetry.inference_logs', INTERVAL '90 days', if_not_exists => TRUE);
 

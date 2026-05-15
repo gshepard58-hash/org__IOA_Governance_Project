@@ -7,7 +7,7 @@ import pg from 'pg';
 const { Pool } = pg;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const SCHEMAS = ['governance', 'ai_inference', 'audit', 'escalation', 'telemetry'];
+const SCHEMAS = ['governance', 'ai_inference', 'audit', 'escalation', 'telemetry', 'workflow_governance'];
 
 export default async function migrate(connectionString) {
   const url = connectionString
