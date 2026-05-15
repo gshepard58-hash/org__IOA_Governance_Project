@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw, Play, Shield, AlertTriangle, GitBranch, Eye, Upload, CheckCircle2, XCircle } from 'lucide-react'
+import { RefreshCw, Play, Shield, AlertTriangle, GitBranch, Eye, Upload, CheckCircle2, XCircle, Sparkles } from 'lucide-react'
 import { workflowGovernance } from '../lib/api'
 import { Card, CardHeader, CardContent } from '../components/ui/Card'
 import { Table, Th, Td, Tr } from '../components/ui/Table'
@@ -183,6 +183,111 @@ function TagBadge({ name }) {
       {meta && <span className="font-bold">{meta.score}</span>}
       {name}
     </span>
+  )
+}
+
+// ── AI Governance Analysis modal ──────────────────────────────────────────
+function AnalysisModal({ workflowId, workflowName, onClose }) {
+  const [jobId,    setJobId]    = useState(null)
+  const [triggerError, setTriggerError] = useState(null)
+
+  // Trigger the analysis job
+  const trigger = useMutation({
+    mutationFn: () => workflowGovernance.analyzeWorkflow(workflowId),
+    onSuccess:  data => { setJobId(data.job_id); setTriggerError(null) },
+    onError:    err  => setTriggerError(err.message),
+  })
+
+  // Auto-trigger on mount
+  useEffect(() => { trigger.mutate() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Poll until terminal state
+  const { data: job } = useQuery({
+    queryKey: ['analysis', jobId],
+    queryFn:  () => workflowGovernance.getAnalysis(jobId),
+    enabled:  !!jobId,
+    refetchInterval: data => (data?.status === 'pending' ? 3000 : false),
+  })
+
+  const isPending  = !job || job.status === 'pending'
+  const isFailed   = job?.status === 'failed'
+  const isDone     = job?.status === 'completed'
+  const canRetry   = isFailed && job.retry_count < job.max_retries
+
+  function retry() {
+    setJobId(null)
+    setTriggerError(null)
+    trigger.mutate()
+  }
+
+  return (
+    <Modal title={`AI Analysis — ${workflowName}`} onClose={onClose}>
+      <div className="min-h-[200px]">
+
+        {/* Trigger error (before a job_id exists) */}
+        {triggerError && !jobId && (
+          <div className="space-y-4">
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+              {triggerError}
+            </div>
+            <Button onClick={retry} variant="secondary">Retry</Button>
+          </div>
+        )}
+
+        {/* Pending / in-flight */}
+        {!triggerError && isPending && (
+          <div className="py-14 flex flex-col items-center gap-4 text-center">
+            <div className="relative">
+              <Sparkles size={28} className="text-indigo-300" />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <RefreshCw size={14} className="animate-spin text-indigo-500" />
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-700">AI agent is reviewing governance posture…</p>
+              <p className="text-xs text-gray-400 mt-1">Analysing risk signals, tag declarations, and structural controls</p>
+            </div>
+          </div>
+        )}
+
+        {/* Failed */}
+        {isFailed && (
+          <div className="space-y-4">
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+              <p className="text-sm font-semibold text-red-700 flex items-center gap-2">
+                <XCircle size={15} /> Analysis failed
+              </p>
+              <p className="text-xs text-red-500 mt-1 font-mono">{job.error}</p>
+            </div>
+            {canRetry
+              ? <Button onClick={retry} variant="secondary"><RefreshCw size={13} />Retry Analysis</Button>
+              : <p className="text-xs text-gray-400">Max retries ({job.max_retries}) reached for this workflow.</p>
+            }
+          </div>
+        )}
+
+        {/* Completed */}
+        {isDone && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-xs text-green-700 bg-green-50 border border-green-200 rounded-md px-3 py-2">
+              <CheckCircle2 size={13} />
+              Analysis completed · {new Date(job.completed_at).toLocaleString()}
+            </div>
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 max-h-[420px] overflow-y-auto">
+              <p className="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed font-sans">
+                {job.analysis}
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <Button size="sm" variant="secondary" onClick={retry}>
+                <Sparkles size={13} />Re-analyse
+              </Button>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </Modal>
   )
 }
 
@@ -397,8 +502,9 @@ export function WorkflowGovernance() {
   const [tab, setTab] = useState('summary')
   const [riskFilter, setRiskFilter] = useState('')
   const [activeFilter, setActiveFilter] = useState('')
-  const [selectedId, setSelectedId] = useState(null)
-  const [showImport, setShowImport] = useState(false)
+  const [selectedId,  setSelectedId]  = useState(null)
+  const [showImport,  setShowImport]  = useState(false)
+  const [analyzing,   setAnalyzing]   = useState(null) // { id, name }
 
   const { data: summary, isLoading: summaryLoading } = useQuery({
     queryKey: ['wf-risk-summary'],
@@ -684,6 +790,14 @@ export function WorkflowGovernance() {
                       >
                         <Shield size={14} />
                       </button>
+                      <button
+                        title="AI governance analysis"
+                        disabled={!w.risk_level}
+                        onClick={() => setAnalyzing({ id: w.id, name: w.name })}
+                        className="text-gray-400 hover:text-purple-600 p-0.5 disabled:opacity-40"
+                      >
+                        <Sparkles size={14} />
+                      </button>
                     </div>
                   </Td>
                 </Tr>
@@ -745,6 +859,13 @@ export function WorkflowGovernance() {
       )}
 
       {selectedId && <WorkflowDetail workflowId={selectedId} onClose={() => setSelectedId(null)} />}
+      {analyzing && (
+        <AnalysisModal
+          workflowId={analyzing.id}
+          workflowName={analyzing.name}
+          onClose={() => setAnalyzing(null)}
+        />
+      )}
       {showImport && (
         <ImportModal
           onClose={() => setShowImport(false)}

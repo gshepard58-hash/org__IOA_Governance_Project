@@ -126,6 +126,8 @@ services:
       REDIS_URL: redis://redis-master:6379
       N8N_BASE_URL: https://ea2sa.app.n8n.cloud/api/v1
       N8N_API_KEY: ${N8N_API_KEY}
+      N8N_ANALYSIS_WEBHOOK_URL: https://ea2sa.app.n8n.cloud/webhook-test/95fa4d68-ca57-46c9-8924-010d5735150f
+      CALLBACK_BASE_URL: https://ioa.ea2sa.com
       GOVERNANCE_SERVICE_URL: http://governance-service:3300
       AUDIT_SERVICE_URL: http://audit-service:3302
       ESCALATION_SERVICE_URL: http://escalation-service:3303

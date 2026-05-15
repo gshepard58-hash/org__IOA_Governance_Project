@@ -95,26 +95,46 @@ export const help = {
 
   inference: {
     pageTitle:
-      'This page represents the transition from "using AI" to "operating and governing AI as an enterprise system." It is an AI inference observability layer — a model execution registry, AI activity ledger, decision audit system, and runtime governance console in one.',
+      'Monitor, govern, and audit all AI model activity across the enterprise in real time.',
 
     subtitle:
-      'Three architectural layers: the Model Registry knows what AI systems exist across the organization. Inference Requests tracks every AI call — prompts, timestamps, tokens consumed, workflow origin. Decisions is the most strategic layer: tracking what operational effect AI had, not just that it was used.',
+      'Unified visibility into AI assets, runtime activity, and business-impacting AI decisions.',
 
     modelsTab:
-      'AI Asset Inventory — the platform\'s centralized registry of what AI systems exist. Very few organizations currently have this visibility. Each model entry becomes an AI asset with an approved status, risk classification, cost profile, and allowed use cases. This is CMDB for AI systems.',
+      'Manage approved AI models, providers, endpoints, and governance policies. The Models view acts as the enterprise AI asset registry — track approved and unapproved models, external vs internal AI systems, model versions, ownership, risk classifications, and compliance posture. This becomes the CMDB for AI systems.',
 
     requestsTab:
-      'Runtime AI execution telemetry — every inference event becomes observable. Think of it as distributed tracing for AI: every call is tracked with its prompt, timestamp, workflow origin, model used, tokens consumed, and execution time. This is where enterprise AI operations are heading.',
+      'Observe real-time AI inference activity across workflows, applications, and agents. Every AI request is logged as an operational event — track prompts, workflow origin, invoking application, token consumption, latency, execution status, and policy evaluation results. This becomes distributed tracing for AI operations.',
 
     decisionsTab:
-      'The most strategically valuable layer. Enterprises do not merely care that AI was used — they care what operational effect it had. "AI classified this customer as high priority." "AI recommended escalation." "AI rejected this transaction." This becomes decision traceability: auditability, explainability, and compliance evidence in regulated industries.',
+      'Track how AI influences operational decisions, workflows, and business outcomes. Capture the downstream effect of AI-generated outputs: workflow routing, approvals, escalations, recommendations, automated actions, and human overrides. This becomes enterprise AI decision governance.',
 
     registerModel:
-      'Adding a model to the registry makes it a governed asset. Unregistered models discovered in workflows are shadow AI — operating outside organizational oversight with no cost tracking, no policy binding, and no audit trail.',
+      'Register and govern a new AI model or inference endpoint. Add a new AI provider, local model, or enterprise inference endpoint — capturing provider metadata, endpoint configuration, allowed use cases, ownership, policy bindings, and risk classification. This becomes onboarding for enterprise AI governance.',
 
     submitRequest:
       'Every inference submission is a governed transaction. The platform records what model was used, what input was provided, when it executed, and what decision followed. This creates a complete AI activity ledger for forensics, audit, and cost governance.',
 
+    // Models table columns
+    colName:
+      'Registered AI model or inference source — identifies the AI system handling requests. Examples: GPT-4o, Claude Sonnet, Gemini, DeepSeek, local Ollama models, internal enterprise models. Enables multi-model governance and operational comparison.',
+
+    colVersion:
+      'Active model version or release identifier. Tracks the exact model build used during inference execution — important for reproducibility, auditing, rollback support, drift analysis, and compliance validation.',
+
+    modelStatus:
+      'Current operational state of the model. Active: approved for organizational use. Inactive: registered but not permitted to execute. Deprecated: historical record — kept for audit trail but no longer accepting requests. Status transitions are deliberate governance actions.',
+
+    colEndpoint:
+      'Registered API or inference endpoint for the model. Represents the execution interface used by applications, workflows, or agents — including SaaS AI providers, local inference servers, private enterprise endpoints, and gateway-managed inference APIs. Provides visibility into external AI dependencies and data flow boundaries.',
+
+    sanctioned:
+      'Governance approval status for enterprise usage. Sanctioned: reviewed, approved, and permitted for organizational use. Shadow AI (unsanctioned): operating without visibility into outputs, costs, data exposure, or compliance posture. One of the most important governance indicators on this page.',
+
+    colActions:
+      'Administrative governance actions for model lifecycle management — control operational access and lifecycle state of AI systems: Activate, Deprecate, Restrict, or Quarantine.',
+
+    // Requests table columns
     colId:
       'Every AI interaction becomes a governed operational event with a unique transaction identifier. This enables later forensic tracing: who invoked it, what workflow triggered it, what prompt was used, what data was involved, what model responded, and what downstream actions occurred.',
 
@@ -127,12 +147,7 @@ export const help = {
     colCreated:
       'Inference execution time enables temporal AI analytics: usage trends, peak inference periods, operational dependency on AI, workflow frequency, model saturation, cost spikes, and incident correlation. This evolves into AI operational observability.',
 
-    modelStatus:
-      'Active: approved for organizational use. Inactive: registered but not permitted to execute. Deprecated: historical record — kept for audit trail but no longer accepting requests. Status transitions are deliberate governance actions, not just operational flags.',
-
-    sanctioned:
-      'A sanctioned model has been reviewed, approved, and is permitted for organizational use. Unsanctioned (shadow AI) models may be operating in workflows without visibility into their outputs, costs, data exposure, or compliance posture.',
-
+    // Decisions
     decisions:
       'Decisions record what the AI influenced — not just that it ran. The outcome, confidence level, and policy applied are all captured. For regulated industries — finance, healthcare, insurance, government — this is the evidence layer that answers: "why did this automated decision happen?"',
   },
@@ -141,29 +156,58 @@ export const help = {
 
   governance: {
     pageTitle:
-      'Policy definitions are the control plane of the governance platform. Policies define what is permitted, required, or prohibited across all AI-enabled workflows and services. A policy without bindings is declarative only — binding it to a workflow or service makes it enforceable.',
+      'The governance module is the operational policy engine of the platform. Define operational guardrails, attach policies to workflows, agents, services, or users, detect risky behavior, enforce compliance, and create AI safety controls. This is the enterprise control plane for AI-enabled operations.',
+
+    subtitle:
+      'Policy Definitions are rules, controls, restrictions, and enforcement logic — from preventing PII from reaching external AI to blocking source-code uploads to detecting shadow AI. Entity Bindings determine what each policy applies to. Without bindings, policies exist but are not enforced anywhere. Bindings operationalize governance.',
+
+    createPolicy:
+      'Create a new governance policy — a named enforcement rule set. Policies start in draft state and become active when bound to operational entities. Each policy can carry multiple rules and apply to multiple entity types across the enterprise.',
+
+    statusFilter:
+      'Filter policies by lifecycle state: Active (live enforcement), Draft (under construction), Inactive (monitoring disabled), Archived (historical record). Governance lifecycle management — view only what is relevant to your current operational context.',
+
+    colName:
+      'The governance control domain name — e.g. PII-Protection, Shadow-AI-Detection, Source-Code-Exfiltration-Guard. Policy names identify the specific compliance, security, or operational behavior being governed across the enterprise.',
+
+    colStatus:
+      'Enforcement lifecycle state. Active: currently enforced against bound entities. Draft: authored but not yet live. Inactive: suspended without deletion — useful for troubleshooting, staged rollout, or incident response. Archived: historical record, no longer evaluated.',
+
+    colVersion:
+      'Governance revision number — tracks policy evolution over time. A policy evolves as coverage expands: v1 may only detect SSNs; v4 may detect PHI, PCI, customer secrets, and AI context poisoning. Required for auditability, policy rollback, and compliance validation.',
+
+    colCreated:
+      'Governance traceability timestamp. Answers: when was this policy introduced? Before or after an incident? Before a compliance audit? Before a production release? This becomes governance audit metadata for regulatory review.',
 
     policyStatus:
-      'Draft: authored but not yet active. Active: enforced against bound entities. Inactive: suspended without deletion. Archived: historical record, no longer evaluated. Status transitions are deliberate governance actions.',
+      'Active: currently enforced against all bound entities. Draft: authored but not yet live. Inactive: suspended without deletion — use for troubleshooting, staged rollout, or incident response. Archived: historical record only. Status transitions are deliberate governance actions.',
 
     rules:
-      'Rules define the conditions under which a policy fires — what action to take and at what priority. Multiple rules per policy allow compound governance logic: e.g. block external AI calls unless the model is sanctioned AND a system prompt is present.',
+      'Rules are the executable governance logic layer — conditions that trigger enforcement actions. Multiple rules per policy allow compound logic: e.g. block external AI calls if the workflow contains PII AND risk score exceeds threshold AND no human approval gate exists.',
+
+    addRule:
+      'Create executable governance logic — define what should happen when a condition is true. Actions include: block, warn, quarantine, mask, redact, require_human_approval, log, notify_security, throttle, or escalate. This is governance-as-code.',
+
+    ruleAction:
+      'The enforcement behavior when this rule fires. Examples: block (prevent execution), warn (alert but allow), quarantine (isolate for review), mask (redact sensitive data), require_human_approval (pause for human oversight), escalate (trigger incident). Defines the operational consequence of a policy violation.',
+
+    rulePriority:
+      'Determines which rules win when multiple rules match the same event. Higher priority overrides lower — e.g. an emergency security block overrides a normal workflow allow. Enterprise policy orchestration for compound governance scenarios.',
+
+    ruleCondition:
+      'JSON-encoded detection logic defining matching conditions and operational triggers. Example: { "containsPII": true, "destination": "external-ai", "riskScore": { "gte": 70 } } — if a workflow contains PII AND sends data externally AND risk exceeds threshold, enforce the action. This is operational governance-as-code.',
 
     bindings:
-      'A binding connects a policy to a specific entity — a service, workflow, model, or team. Without bindings, policies are intentions. With bindings, they become enforced constraints. The binding model supports fine-grained governance: different policies for different contexts.',
-  },
+      'Bindings attach a policy to specific operational entities — workflows, services, APIs, users, namespaces, models, or AI agents. Without bindings, governance has no operational scope. A binding makes enforcement active for that specific entity. Different entities can have different policy sets.',
 
-  // ── AI Inference page ────────────────────────────────────────────────────
+    addBinding:
+      'Attach this policy to an operational entity — making governance enforcement active for that specific object. Once bound, every operation against that entity is evaluated against this policy\'s rules. Governance with no bindings is declarative only.',
 
-  inference: {
-    pageTitle:
-      'The model registry governs what AI is permitted to operate. Sanctioned models are approved for use. Unsanctioned models discovered in workflows represent shadow AI — AI operating outside organizational oversight. This registry is the source of truth for AI usage policy.',
+    entityType:
+      'The type of enterprise asset this policy governs. Examples: workflow, service, api, user, namespace, model, agent, connector, prompt-template. Governance can span the full operational stack — from infrastructure services to AI agents.',
 
-    sanctioned:
-      'A sanctioned model has been reviewed, approved, and is permitted for organizational use. Unsanctioned (shadow AI) models may be operating without visibility into their outputs, costs, data exposure, or compliance posture.',
-
-    inferenceRequests:
-      'Each inference request is a governed decision point — a record of what was asked of an AI model, under what policy, and what was decided. This creates a complete audit trail for AI-assisted decisions, critical for regulatory explainability.',
+    entityId:
+      'The specific operational object this policy applies to. Examples: n8n-order-processing, governance-service, slack-agent-prod, openai-gateway, github-sync-bot. Identifies the exact asset within the entity type being governed.',
   },
 
   // ── Escalation page ──────────────────────────────────────────────────────

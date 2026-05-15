@@ -242,12 +242,12 @@ export function AiInference() {
         <Card>
           <Table>
             <thead><tr>
-              <Th>Name</Th>
-              <Th>Version</Th>
+              <Th><span className="flex items-center">Name<InfoTip content={help.inference.colName} side="bottom" /></span></Th>
+              <Th><span className="flex items-center">Version<InfoTip content={help.inference.colVersion} side="bottom" /></span></Th>
               <Th><span className="flex items-center">Status<InfoTip content={help.inference.modelStatus} side="bottom" /></span></Th>
-              <Th>Endpoint</Th>
+              <Th><span className="flex items-center">Endpoint<InfoTip content={help.inference.colEndpoint} side="bottom" /></span></Th>
               <Th><span className="flex items-center">Sanctioned<InfoTip content={help.inference.sanctioned} side="bottom" /></span></Th>
-              <Th>Actions</Th>
+              <Th><span className="flex items-center">Actions<InfoTip content={help.inference.colActions} side="bottom" /></span></Th>
             </tr></thead>
             <tbody>
               {modelsLoading && <tr><Td colSpan={5} className="text-center text-gray-400">Loading…</Td></tr>}

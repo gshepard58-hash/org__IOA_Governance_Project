@@ -8,6 +8,8 @@ import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Input, Label, Select } from '../components/ui/Input'
+import { InfoTip } from '../components/ui/InfoTip'
+import { help } from '../lib/helpContent'
 import { useConfirm } from '../hooks/useConfirm.jsx'
 
 const statusVariant = { draft: 'default', active: 'success', inactive: 'warning', archived: 'danger' }
@@ -136,7 +138,9 @@ function PolicyDetail({ policy: init, onClose }) {
           {/* Status + actions */}
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant={statusVariant[p.status]}>{p.status}</Badge>
+            <InfoTip content={help.governance.policyStatus} side="bottom" size={12} />
             <span className="text-xs text-gray-400">v{p.version}</span>
+            <InfoTip content={help.governance.colVersion} side="bottom" size={12} />
             <button onClick={() => setShowEditPolicy(true)} className="text-gray-400 hover:text-indigo-600 ml-auto"><Pencil size={14} /></button>
             {STATUS_NEXT[p.status]?.map(s => (
               <Button key={s} size="sm" variant="secondary" onClick={() => setStatus.mutate({ id: p.id, status: s })}>→ {s}</Button>
@@ -147,20 +151,30 @@ function PolicyDetail({ policy: init, onClose }) {
           {/* Rules */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-semibold text-gray-500 uppercase">Rules ({p.rules?.length ?? 0})</h3>
+              <h3 className="text-xs font-semibold text-gray-500 uppercase flex items-center">
+                Rules ({p.rules?.length ?? 0})
+                <InfoTip content={help.governance.rules} side="right" size={11} />
+              </h3>
               <button onClick={() => setShowAddRule(v => !v)} className="text-xs text-indigo-600 hover:underline flex items-center gap-1">
                 <Plus size={12} />{showAddRule ? 'Cancel' : 'Add Rule'}
+                {!showAddRule && <InfoTip content={help.governance.addRule} side="left" size={11} />}
               </button>
             </div>
 
             {showAddRule && (
               <form onSubmit={submitRule} className="p-3 bg-indigo-50 rounded mb-3 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
-                  <div><Label>Action *</Label><Input value={ruleForm.action} onChange={e => setRuleForm(f => ({ ...f, action: e.target.value }))} required /></div>
-                  <div><Label>Priority</Label><Input type="number" value={ruleForm.priority} onChange={e => setRuleForm(f => ({ ...f, priority: e.target.value }))} /></div>
+                  <div>
+                    <Label className="flex items-center">Action *<InfoTip content={help.governance.ruleAction} side="right" size={11} /></Label>
+                    <Input value={ruleForm.action} onChange={e => setRuleForm(f => ({ ...f, action: e.target.value }))} required />
+                  </div>
+                  <div>
+                    <Label className="flex items-center">Priority<InfoTip content={help.governance.rulePriority} side="right" size={11} /></Label>
+                    <Input type="number" value={ruleForm.priority} onChange={e => setRuleForm(f => ({ ...f, priority: e.target.value }))} />
+                  </div>
                 </div>
                 <div>
-                  <Label>Condition JSON *</Label>
+                  <Label className="flex items-center">Condition JSON *<InfoTip content={help.governance.ruleCondition} side="right" size={11} /></Label>
                   <textarea
                     className="w-full px-3 py-2 text-xs font-mono border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     rows={3}
@@ -194,17 +208,27 @@ function PolicyDetail({ policy: init, onClose }) {
           {/* Bindings */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h3 className="text-xs font-semibold text-gray-500 uppercase">Bindings ({p.bindings?.length ?? 0})</h3>
+              <h3 className="text-xs font-semibold text-gray-500 uppercase flex items-center">
+                Bindings ({p.bindings?.length ?? 0})
+                <InfoTip content={help.governance.bindings} side="right" size={11} />
+              </h3>
               <button onClick={() => setShowAddBinding(v => !v)} className="text-xs text-indigo-600 hover:underline flex items-center gap-1">
                 <Plus size={12} />{showAddBinding ? 'Cancel' : 'Add Binding'}
+                {!showAddBinding && <InfoTip content={help.governance.addBinding} side="left" size={11} />}
               </button>
             </div>
 
             {showAddBinding && (
               <form onSubmit={e => { e.preventDefault(); addBinding.mutate(bindingForm) }} className="p-3 bg-indigo-50 rounded mb-3 space-y-2">
                 <div className="grid grid-cols-2 gap-2">
-                  <div><Label>Entity Type *</Label><Input value={bindingForm.entity_type} onChange={e => setBindingForm(f => ({ ...f, entity_type: e.target.value }))} placeholder="e.g. service" required /></div>
-                  <div><Label>Entity ID *</Label><Input value={bindingForm.entity_id} onChange={e => setBindingForm(f => ({ ...f, entity_id: e.target.value }))} placeholder="e.g. governance-service" required /></div>
+                  <div>
+                    <Label className="flex items-center">Entity Type *<InfoTip content={help.governance.entityType} side="right" size={11} /></Label>
+                    <Input value={bindingForm.entity_type} onChange={e => setBindingForm(f => ({ ...f, entity_type: e.target.value }))} placeholder="e.g. service" required />
+                  </div>
+                  <div>
+                    <Label className="flex items-center">Entity ID *<InfoTip content={help.governance.entityId} side="right" size={11} /></Label>
+                    <Input value={bindingForm.entity_id} onChange={e => setBindingForm(f => ({ ...f, entity_id: e.target.value }))} placeholder="e.g. governance-service" required />
+                  </div>
                 </div>
                 <Button type="submit" size="sm" disabled={addBinding.isPending}>{addBinding.isPending ? 'Adding…' : 'Add Binding'}</Button>
               </form>
@@ -256,10 +280,19 @@ export function Governance() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Governance</h1>
-          <p className="text-sm text-gray-500 mt-1">Policy definitions and entity bindings</p>
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center">
+            Governance
+            <InfoTip content={help.governance.pageTitle} side="right" size={15} />
+          </h1>
+          <p className="text-sm text-gray-500 mt-1 flex items-center">
+            Policy definitions and entity bindings
+            <InfoTip content={help.governance.subtitle} side="bottom" />
+          </p>
         </div>
-        <Button onClick={() => setShowCreate(true)}><Plus size={16} />New Policy</Button>
+        <div className="flex items-center gap-2">
+          <Button onClick={() => setShowCreate(true)}><Plus size={16} />New Policy</Button>
+          <InfoTip content={help.governance.createPolicy} side="bottom" />
+        </div>
       </div>
 
       <Card>
@@ -269,9 +302,16 @@ export function Governance() {
             <option value="">All statuses</option>
             {['draft','active','inactive','archived'].map(s => <option key={s}>{s}</option>)}
           </Select>
+          <InfoTip content={help.governance.statusFilter} side="bottom" />
         </CardHeader>
         <Table>
-          <thead><tr><Th>Name</Th><Th>Status</Th><Th>Version</Th><Th>Created</Th><Th /></tr></thead>
+          <thead><tr>
+            <Th><span className="flex items-center">Name<InfoTip content={help.governance.colName} side="bottom" /></span></Th>
+            <Th><span className="flex items-center">Status<InfoTip content={help.governance.colStatus} side="bottom" /></span></Th>
+            <Th><span className="flex items-center">Version<InfoTip content={help.governance.colVersion} side="bottom" /></span></Th>
+            <Th><span className="flex items-center">Created<InfoTip content={help.governance.colCreated} side="bottom" /></span></Th>
+            <Th />
+          </tr></thead>
           <tbody>
             {isLoading && <tr><Td colSpan={5} className="text-center text-gray-400">Loading…</Td></tr>}
             {policies.map(p => (
