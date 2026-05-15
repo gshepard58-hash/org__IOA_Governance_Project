@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Input, Label, Select } from '../components/ui/Input'
+import { useConfirm } from '../hooks/useConfirm.jsx'
 
 const statusVariant = { draft: 'default', active: 'success', inactive: 'warning', archived: 'danger' }
 const STATUS_NEXT   = { draft: ['active'], active: ['inactive'], inactive: ['active', 'archived'], archived: [] }
@@ -79,6 +80,7 @@ function EditPolicyModal({ policy, onClose }) {
 // ── Policy Detail (rules + bindings) ──────────────────────────────────────
 function PolicyDetail({ policy: init, onClose }) {
   const qc = useQueryClient()
+  const { confirm, dialog } = useConfirm()
   const [showEditPolicy, setShowEditPolicy] = useState(false)
   const [showAddRule, setShowAddRule]       = useState(false)
   const [showAddBinding, setShowAddBinding] = useState(false)
@@ -178,7 +180,13 @@ function PolicyDetail({ policy: init, onClose }) {
                   <p className="text-xs font-medium text-gray-700">{r.action} <span className="text-gray-400 font-normal">· priority {r.priority}</span></p>
                   <pre className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">{JSON.stringify(r.condition_json, null, 2)}</pre>
                 </div>
-                <button onClick={() => deleteRule.mutate(r.id)} className="text-gray-400 hover:text-red-500 shrink-0"><Trash2 size={14} /></button>
+                <button
+                  onClick={async () => {
+                    const ok = await confirm({ title: 'Delete Rule', message: `Remove the "${r.action}" rule? This cannot be undone.`, confirmLabel: 'Delete Rule' })
+                    if (ok) deleteRule.mutate(r.id)
+                  }}
+                  className="text-gray-400 hover:text-red-500 shrink-0"
+                ><Trash2 size={14} /></button>
               </div>
             ))}
           </div>
@@ -206,7 +214,13 @@ function PolicyDetail({ policy: init, onClose }) {
             {p.bindings?.map(b => (
               <div key={b.id} className="flex items-center justify-between py-1.5 border-b border-gray-100 last:border-0">
                 <span className="text-xs text-gray-600">{b.entity_type} / {b.entity_id}</span>
-                <button onClick={() => deleteBinding.mutate(b.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={13} /></button>
+                <button
+                  onClick={async () => {
+                    const ok = await confirm({ title: 'Remove Binding', message: `Remove binding for ${b.entity_type} / ${b.entity_id}?`, confirmLabel: 'Remove' })
+                    if (ok) deleteBinding.mutate(b.id)
+                  }}
+                  className="text-gray-400 hover:text-red-500"
+                ><Trash2 size={13} /></button>
               </div>
             ))}
           </div>
@@ -214,6 +228,7 @@ function PolicyDetail({ policy: init, onClose }) {
       </Modal>
 
       {showEditPolicy && <EditPolicyModal policy={p} onClose={() => setShowEditPolicy(false)} />}
+      {dialog}
     </>
   )
 }
@@ -221,6 +236,7 @@ function PolicyDetail({ policy: init, onClose }) {
 // ── Page ───────────────────────────────────────────────────────────────────
 export function Governance() {
   const qc = useQueryClient()
+  const { confirm, dialog } = useConfirm()
   const [showCreate, setShowCreate] = useState(false)
   const [selected, setSelected]     = useState(null)
   const [editing, setEditing]       = useState(null)
@@ -268,7 +284,13 @@ export function Governance() {
                   <div className="flex items-center gap-2" onClick={e => e.stopPropagation()}>
                     <button onClick={() => setEditing(p)} className="text-gray-400 hover:text-indigo-600"><Pencil size={15} /></button>
                     <button onClick={() => setSelected(p)} className="text-gray-400 hover:text-indigo-600"><ChevronRight size={16} /></button>
-                    <button onClick={() => remove.mutate(p.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={15} /></button>
+                    <button
+                      onClick={async () => {
+                        const ok = await confirm({ title: 'Delete Policy', message: `Permanently delete "${p.name}"? All rules and bindings will be removed.`, confirmLabel: 'Delete Policy' })
+                        if (ok) remove.mutate(p.id)
+                      }}
+                      className="text-gray-400 hover:text-red-500"
+                    ><Trash2 size={15} /></button>
                   </div>
                 </Td>
               </Tr>
@@ -283,6 +305,7 @@ export function Governance() {
       {showCreate && <CreatePolicyModal onClose={() => setShowCreate(false)} />}
       {editing    && <EditPolicyModal policy={editing} onClose={() => setEditing(null)} />}
       {selected   && <PolicyDetail policy={selected} onClose={() => setSelected(null)} />}
+      {dialog}
     </div>
   )
 }

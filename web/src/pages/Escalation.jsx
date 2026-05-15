@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button'
 import { Badge } from '../components/ui/Badge'
 import { Modal } from '../components/ui/Modal'
 import { Input, Label, Select } from '../components/ui/Input'
+import { useConfirm } from '../hooks/useConfirm.jsx'
 
 const severityVariant = { low: 'info', medium: 'warning', high: 'danger', critical: 'purple' }
 const statusVariant   = { open: 'danger', acknowledged: 'warning', resolved: 'success', closed: 'default' }
@@ -131,6 +132,7 @@ function IncidentDetail({ incident: init, onClose }) {
 // ── Page ───────────────────────────────────────────────────────────────────
 export function Escalation() {
   const qc = useQueryClient()
+  const { confirm, dialog } = useConfirm()
   const [tab, setTab]               = useState('incidents')
   const [showTrigger, setShowTrigger] = useState(false)
   const [showCreateRule, setShowCreateRule] = useState(false)
@@ -232,7 +234,13 @@ export function Escalation() {
                   <Td>
                     <div className="flex items-center gap-2">
                       <button onClick={() => setEditingRule(r)} className="text-gray-400 hover:text-indigo-600"><Pencil size={15} /></button>
-                      <button onClick={() => deleteRule.mutate(r.id)} className="text-gray-400 hover:text-red-500"><Trash2 size={15} /></button>
+                      <button
+                        onClick={async () => {
+                          const ok = await confirm({ title: 'Delete Rule', message: `Delete the "${r.name}" escalation rule?`, confirmLabel: 'Delete Rule' })
+                          if (ok) deleteRule.mutate(r.id)
+                        }}
+                        className="text-gray-400 hover:text-red-500"
+                      ><Trash2 size={15} /></button>
                     </div>
                   </Td>
                 </Tr>
@@ -277,6 +285,7 @@ export function Escalation() {
       )}
 
       {selectedIncident && <IncidentDetail incident={selectedIncident} onClose={() => setSelectedIncident(null)} />}
+      {dialog}
     </div>
   )
 }
