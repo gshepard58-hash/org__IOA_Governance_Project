@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { Shield, Brain, ClipboardList, AlertTriangle, Activity, LayoutDashboard, GitBranch } from 'lucide-react'
+import { Shield, Brain, ClipboardList, AlertTriangle, Activity, LayoutDashboard, GitBranch, TrendingUp } from 'lucide-react'
 import { cn } from '../lib/utils'
 
 const nav = [
@@ -10,6 +10,7 @@ const nav = [
   { to: '/audit',       label: 'Audit',       icon: ClipboardList },
   { to: '/escalation',  label: 'Escalation',  icon: AlertTriangle },
   { to: '/telemetry',   label: 'Telemetry',   icon: Activity },
+  { to: '/roi',         label: 'ROI Intel',   icon: TrendingUp },
 ]
 
 export function Layout() {
