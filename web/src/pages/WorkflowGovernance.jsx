@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw, Play, Shield, AlertTriangle, GitBranch, Eye, Upload, CheckCircle2, XCircle } from 'lucide-react'
 import { workflowGovernance } from '../lib/api'
@@ -184,65 +184,59 @@ function TagBadge({ name }) {
   )
 }
 
-// ── Import from n8n JSON ────────────────────────────────────────────────────
+// ── Import from n8n — workflow picker ──────────────────────────────────────
 function ImportModal({ onClose, onImported }) {
-  const [raw, setRaw]         = useState('')
-  const [parsed, setParsed]   = useState(null)
-  const [parseErr, setParseErr] = useState('')
-  const [result, setResult]   = useState(null)
+  const [selected, setSelected] = useState(null)
+  const [result,   setResult]   = useState(null)
+
+  const { data: n8nList = [], isLoading, error: listError } = useQuery({
+    queryKey: ['n8n-workflows'],
+    queryFn:  workflowGovernance.n8nWorkflows,
+    staleTime: 60_000,
+  })
 
   const importMutation = useMutation({
-    mutationFn: workflowGovernance.importWorkflow,
+    mutationFn: ({ n8n_id }) => workflowGovernance.importWorkflow({ n8n_id }),
     onSuccess: data => setResult(data),
   })
 
-  const tryParse = useCallback((text) => {
-    setParseErr('')
-    setParsed(null)
-    if (!text.trim()) return
-    try {
-      const obj = JSON.parse(text)
-      if (!obj.id || !obj.name) { setParseErr('JSON must include "id" and "name" fields'); return }
-      setParsed(obj)
-    } catch {
-      setParseErr('Invalid JSON — paste the full workflow export from n8n')
-    }
-  }, [])
-
-  const tagNames = parsed?.tags?.map(t => (typeof t === 'string' ? t : t?.name ?? '')) ?? []
-  const matchedTags = tagNames.filter(n => TAG_RISK[n.toLowerCase()])
-  const unknownTags = tagNames.filter(n => !TAG_RISK[n.toLowerCase()])
-  const previewScore = matchedTags.length
+  // tag preview helpers
+  const previewTags    = selected?.tags ?? []
+  const matchedTags    = previewTags.filter(n => TAG_RISK[n.toLowerCase()])
+  const unknownTags    = previewTags.filter(n => !TAG_RISK[n.toLowerCase()])
+  const previewScore   = matchedTags.length
     ? Math.min(100, Math.round(
         matchedTags.reduce((s, n) => s + (TAG_RISK[n.toLowerCase()]?.score ?? 0), 0) / matchedTags.length
         + (matchedTags.length - 1) * 5
       ))
     : null
-  const previewLevel = previewScore == null ? null
+  const previewLevel   = previewScore == null ? null
     : previewScore < 30 ? 'LOW' : previewScore < 60 ? 'MEDIUM' : previewScore < 80 ? 'HIGH' : 'CRITICAL'
 
   return (
-    <Modal title="Import n8n Workflow" onClose={onClose}>
+    <Modal title="Import from n8n" onClose={onClose}>
+
+      {/* ── Success panel — retained as requested ── */}
       {result ? (
-        /* ── Success panel ── */
         <div className="space-y-4">
           <div className="flex items-center gap-3 p-4 bg-green-50 border border-green-200 rounded-lg">
             <CheckCircle2 size={22} className="text-green-600 shrink-0" />
             <div>
-              <div className="font-semibold text-green-800">{result.name} imported successfully</div>
+              <div className="font-semibold text-green-800">{result.name} imported</div>
               <div className="text-sm text-green-700 mt-0.5">
-                Risk score: <strong>{result.risk_score}</strong> — <strong>{result.risk_level}</strong>
+                Risk score: <strong>{result.risk_score}</strong> —{' '}
+                <Badge variant={riskVariant[result.risk_level]}>{result.risk_level}</Badge>
               </div>
             </div>
           </div>
 
           {result.tag_dimension?.factors?.length > 0 && (
             <div>
-              <div className="text-xs font-semibold text-gray-500 uppercase mb-2">Tag-driven risk factors</div>
+              <div className="text-xs font-semibold text-gray-500 uppercase mb-2">Governance tag signals</div>
               <ul className="space-y-1">
                 {result.tag_dimension.factors.map(f => (
                   <li key={f} className="text-sm text-gray-700 flex items-start gap-2">
-                    <span className="text-red-400 mt-0.5 shrink-0">•</span>{f}
+                    <span className="text-purple-400 mt-0.5 shrink-0">◆</span>{f}
                   </li>
                 ))}
               </ul>
@@ -263,6 +257,9 @@ function ImportModal({ onClose, onImported }) {
           )}
 
           <div className="flex justify-end gap-3 pt-2">
+            <button onClick={() => setResult(null)} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">
+              Import Another
+            </button>
             <button
               onClick={() => { onImported(); onClose() }}
               className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700"
@@ -271,74 +268,93 @@ function ImportModal({ onClose, onImported }) {
             </button>
           </div>
         </div>
-      ) : (
-        /* ── Input panel ── */
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            Export a workflow from n8n (<strong>⋯ → Export → JSON</strong>), then paste the full JSON here.
-            Tags are automatically mapped to governance risk dimensions.
-          </p>
 
+      ) : (
+        /* ── Picker panel ── */
+        <div className="space-y-4">
+
+          {/* workflow list */}
           <div>
-            <textarea
-              className="w-full h-40 px-3 py-2 text-xs font-mono border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
-              placeholder='{ "id": "0VO53zUW6Ws8c67l", "name": "E-Mail Report Publisher", "tags": [...], "nodes": [...] }'
-              value={raw}
-              onChange={e => { setRaw(e.target.value); tryParse(e.target.value) }}
-            />
-            {parseErr && (
-              <div className="flex items-center gap-2 text-xs text-red-600 mt-1">
-                <XCircle size={13} />{parseErr}
+            <div className="text-xs font-semibold text-gray-500 uppercase mb-2">Select a workflow from n8n</div>
+            {isLoading && <p className="text-sm text-gray-400 py-4 text-center">Loading workflows…</p>}
+            {listError  && (
+              <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">
+                {listError.message}
+              </div>
+            )}
+            {!isLoading && !listError && (
+              <div className="max-h-56 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100">
+                {n8nList.length === 0 && (
+                  <p className="text-sm text-gray-400 py-4 text-center">No workflows found in n8n</p>
+                )}
+                {n8nList.map(wf => (
+                  <button
+                    key={wf.id}
+                    onClick={() => setSelected(wf)}
+                    className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors ${
+                      selected?.id === wf.id ? 'bg-indigo-50 border-l-2 border-indigo-500' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-gray-800 truncate">{wf.name}</span>
+                      <Badge variant={wf.active ? 'success' : 'default'} className="shrink-0">
+                        {wf.active ? 'active' : 'inactive'}
+                      </Badge>
+                    </div>
+                    {wf.tags?.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {wf.tags.map(t => <TagBadge key={t} name={t} />)}
+                      </div>
+                    )}
+                  </button>
+                ))}
               </div>
             )}
           </div>
 
-          {/* Preview */}
-          {parsed && (
+          {/* tag preview for selected workflow */}
+          {selected && (
             <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <div className="font-semibold text-gray-800">{parsed.name}</div>
-                  <div className="text-xs text-gray-500 mt-0.5">n8n ID: {parsed.id}</div>
+                  <div className="font-semibold text-gray-800">{selected.name}</div>
+                  <div className="text-xs text-gray-500 mt-0.5">n8n ID: {selected.id}</div>
                 </div>
                 {previewLevel && (
-                  <Badge variant={riskVariant[previewLevel]}>
-                    ~{previewScore} {previewLevel}
-                  </Badge>
+                  <div className="text-right">
+                    <Badge variant={riskVariant[previewLevel]}>~{previewScore} {previewLevel}</Badge>
+                    <div className="text-xs text-gray-400 mt-1">tag-based preview</div>
+                  </div>
                 )}
               </div>
 
-              {tagNames.length > 0 && (
+              {matchedTags.length > 0 && (
                 <div>
-                  <div className="text-xs font-semibold text-gray-500 uppercase mb-1.5">Governance Tags</div>
+                  <div className="text-xs font-semibold text-gray-500 uppercase mb-1.5">Governance signals from tags</div>
                   <div className="flex flex-wrap gap-1.5">
-                    {tagNames.map(n => <TagBadge key={n} name={n} />)}
+                    {matchedTags.map(n => <TagBadge key={n} name={n} />)}
                   </div>
-                  {unknownTags.length > 0 && (
-                    <div className="text-xs text-gray-400 mt-1">
-                      {unknownTags.join(', ')} — not mapped to risk dimensions
-                    </div>
-                  )}
                 </div>
               )}
-
-              <div className="text-xs text-gray-500">
-                {parsed.nodes?.length ?? 0} nodes · {parsed.connections ? Object.keys(parsed.connections).length : 0} connections
-              </div>
+              {unknownTags.length > 0 && (
+                <div className="text-xs text-gray-400">
+                  Also tagged: {unknownTags.join(', ')} — no risk mapping
+                </div>
+              )}
             </div>
           )}
 
           {importMutation.error && (
-            <div className="text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">
-              {importMutation.error.message}
+            <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 border border-red-200 rounded p-3">
+              <XCircle size={14} className="shrink-0" />{importMutation.error.message}
             </div>
           )}
 
           <div className="flex justify-end gap-3 pt-2">
             <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800">Cancel</button>
             <button
-              disabled={!parsed || importMutation.isPending}
-              onClick={() => importMutation.mutate(parsed)}
+              disabled={!selected || importMutation.isPending}
+              onClick={() => importMutation.mutate({ n8n_id: selected.id })}
               className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-40"
             >
               <Upload size={14} />

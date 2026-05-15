@@ -34,6 +34,20 @@ router.get('/', wrap(async (req, res) => {
   res.json(rows);
 }));
 
+// ── GET /workflows/n8n ────────────────────────────────────────────────────
+// Lightweight list from n8n API — id, name, tags, active only. For the SPA picker.
+router.get('/n8n', wrap(async (req, res) => {
+  const workflows = await n8nClient.listWorkflows();
+  const list = workflows.map(wf => ({
+    id:     wf.id,
+    name:   wf.name,
+    active: wf.active ?? true,
+    tags:   (wf.tags || []).map(t => (typeof t === 'string' ? t : t?.name ?? '')).filter(Boolean),
+    updatedAt: wf.updatedAt,
+  }));
+  res.json(list);
+}));
+
 // ── POST /workflows/discover ───────────────────────────────────────────────
 // Pull all workflows from n8n, classify, score, and upsert to DB
 router.post('/discover', wrap(async (req, res) => {
@@ -122,20 +136,22 @@ router.post('/discover', wrap(async (req, res) => {
 }));
 
 // ── POST /workflows/import ────────────────────────────────────────────────
-// Accept a raw n8n workflow export JSON — no live n8n connection required.
-// Runs the same extractor + scorer as /discover, tags feed governance_tags dimension.
+// Fetch a single workflow from n8n by ID, score it, and upsert to governance DB.
+// Tags are normalized to string names so they store correctly in TEXT[] column.
 router.post('/import', wrap(async (req, res) => {
-  const definition = req.body;
-  if (!definition || typeof definition !== 'object') {
-    return res.status(400).json({ error: 'Request body must be a valid n8n workflow JSON object' });
-  }
-  if (!definition.id || !definition.name) {
-    return res.status(400).json({ error: 'Workflow JSON must include id and name fields' });
-  }
+  const { n8n_id } = req.body;
+  if (!n8n_id) return res.status(400).json({ error: 'n8n_id is required' });
 
-  const tags = definition.tags || [];
-  const metadata = extractor.extract(definition);
-  const riskScore = scorer.scoreWorkflow(metadata, tags);
+  const definition = await n8nClient.getWorkflow(n8n_id);
+  if (!definition) return res.status(404).json({ error: `Workflow ${n8n_id} not found in n8n` });
+
+  // Normalize tags: n8n returns [{id,name,...}] — extract names for TEXT[] column
+  const tagNames = (definition.tags || [])
+    .map(t => (typeof t === 'string' ? t : t?.name ?? ''))
+    .filter(Boolean);
+
+  const metadata  = extractor.extract(definition);
+  const riskScore = scorer.scoreWorkflow(metadata, tagNames);
 
   const { rows: [stored] } = await pool.query(
     `INSERT INTO workflow_governance.workflows
@@ -156,7 +172,7 @@ router.post('/import', wrap(async (req, res) => {
     [
       definition.id, definition.name, definition.id,
       definition.active ?? true,
-      JSON.stringify(tags),
+      tagNames,
       JSON.stringify(metadata),
       riskScore.risk_score, riskScore.risk_level,
       JSON.stringify(riskScore),
@@ -200,7 +216,7 @@ router.post('/import', wrap(async (req, res) => {
     name: stored.name,
     risk_score: stored.risk_score,
     risk_level: stored.risk_level,
-    tags: tags.map(t => (typeof t === 'string' ? t : t?.name)),
+    tags: tagNames,
     top_risk_factors: riskScore.top_risk_factors,
     tag_dimension: riskScore.dimensions?.governance_tags,
   });
