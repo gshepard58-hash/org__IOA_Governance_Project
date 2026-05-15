@@ -121,6 +121,91 @@ router.post('/discover', wrap(async (req, res) => {
   res.status(202).json({ discovered: results.length, workflows: results });
 }));
 
+// ── POST /workflows/import ────────────────────────────────────────────────
+// Accept a raw n8n workflow export JSON — no live n8n connection required.
+// Runs the same extractor + scorer as /discover, tags feed governance_tags dimension.
+router.post('/import', wrap(async (req, res) => {
+  const definition = req.body;
+  if (!definition || typeof definition !== 'object') {
+    return res.status(400).json({ error: 'Request body must be a valid n8n workflow JSON object' });
+  }
+  if (!definition.id || !definition.name) {
+    return res.status(400).json({ error: 'Workflow JSON must include id and name fields' });
+  }
+
+  const tags = definition.tags || [];
+  const metadata = extractor.extract(definition);
+  const riskScore = scorer.scoreWorkflow(metadata, tags);
+
+  const { rows: [stored] } = await pool.query(
+    `INSERT INTO workflow_governance.workflows
+       (id, name, n8n_id, active, tags, metadata_json,
+        risk_score, risk_level, risk_breakdown_json, scored_at, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW(),NOW())
+     ON CONFLICT (n8n_id) DO UPDATE
+       SET name                = EXCLUDED.name,
+           active              = EXCLUDED.active,
+           tags                = EXCLUDED.tags,
+           metadata_json       = EXCLUDED.metadata_json,
+           risk_score          = EXCLUDED.risk_score,
+           risk_level          = EXCLUDED.risk_level,
+           risk_breakdown_json = EXCLUDED.risk_breakdown_json,
+           scored_at           = NOW(),
+           updated_at          = NOW()
+     RETURNING *`,
+    [
+      definition.id, definition.name, definition.id,
+      definition.active ?? true,
+      JSON.stringify(tags),
+      JSON.stringify(metadata),
+      riskScore.risk_score, riskScore.risk_level,
+      JSON.stringify(riskScore),
+    ]
+  );
+
+  // Upsert nodes
+  await pool.query('DELETE FROM workflow_governance.workflow_nodes WHERE workflow_id = $1', [definition.id]);
+  for (const node of metadata.nodes) {
+    await pool.query(
+      `INSERT INTO workflow_governance.workflow_nodes
+         (id, workflow_id, node_id, node_name, n8n_type, governance_type,
+          risk_factors, parameters_json, disabled)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        `${definition.id}:${node.node_id || node.node_name}`,
+        definition.id, node.node_id, node.node_name, node.n8n_type,
+        node.governance_type, node.risk_factors,
+        JSON.stringify(node.parameters_json), node.disabled,
+      ]
+    );
+  }
+
+  // Upsert PII exposure
+  await pool.query('DELETE FROM workflow_governance.workflow_pii_exposure WHERE workflow_id = $1', [definition.id]);
+  for (const risk of metadata.piiExposure.risks) {
+    await pool.query(
+      `INSERT INTO workflow_governance.workflow_pii_exposure
+         (workflow_id, pii_type, node_name, field_location, masked, encrypted)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [definition.id, risk.pii_type, risk.node_name, risk.field_location, risk.masked, risk.encrypted]
+    );
+  }
+
+  await cache.del(`workflow:${definition.id}`);
+  await cache.del('workflow:list');
+
+  res.status(201).json({
+    id: stored.id,
+    name: stored.name,
+    risk_score: stored.risk_score,
+    risk_level: stored.risk_level,
+    tags: tags.map(t => (typeof t === 'string' ? t : t?.name)),
+    top_risk_factors: riskScore.top_risk_factors,
+    tag_dimension: riskScore.dimensions?.governance_tags,
+  });
+}));
+
 // ── GET /workflows/:id ─────────────────────────────────────────────────────
 router.get('/:id', wrap(async (req, res) => {
   const { id } = req.params;

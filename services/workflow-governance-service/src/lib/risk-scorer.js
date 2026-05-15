@@ -1,19 +1,55 @@
-// 12-dimension weighted risk scoring engine
+// 13-dimension weighted risk scoring engine
 
 const WEIGHTS = {
-  ai_provider_risk:       0.15,
-  pii_exposure:           0.15,
-  approval_nodes:         0.12,
-  retry_policy:           0.10,
-  credential_scope:       0.12,
-  data_retention:         0.08,
-  external_integrations:  0.10,
+  ai_provider_risk:       0.14,
+  pii_exposure:           0.14,
+  governance_tags:        0.13,
+  approval_nodes:         0.11,
+  credential_scope:       0.11,
+  retry_policy:           0.09,
+  external_integrations:  0.09,
   autonomous_execution:   0.08,
-  error_handling:         0.06,
-  api_exposure:           0.05,
-  model_injection_risk:   0.02,
-  audit_logging:          0.01,
+  data_retention:         0.07,
+  error_handling:         0.05,
+  api_exposure:           0.04,
+  model_injection_risk:   0.03,
+  audit_logging:          0.02,
 };
+
+// Explicit governance tags applied by workflow owners carry high signal weight
+const TAG_RISK = {
+  'external-ai':         { score: 90, factor: 'Tagged external-ai — third-party model in use' },
+  'pii':                 { score: 85, factor: 'Tagged pii — PII explicitly declared by owner' },
+  'customer-data':       { score: 70, factor: 'Tagged customer-data — customer records in scope' },
+  'shadow-ai':           { score: 100, factor: 'Tagged shadow-ai — ungoverned AI usage' },
+  'financial':           { score: 75, factor: 'Tagged financial — financial data in scope' },
+  'hipaa':               { score: 95, factor: 'Tagged hipaa — healthcare PHI in scope' },
+  'gdpr':                { score: 80, factor: 'Tagged gdpr — GDPR jurisdiction applies' },
+  'production':          { score: 40, factor: 'Tagged production — live environment, higher stakes' },
+  'executive-reporting': { score: 30, factor: 'Tagged executive-reporting — output accuracy critical' },
+  'credential':          { score: 65, factor: 'Tagged credential — credential handling workflow' },
+};
+
+function scoreGovernanceTags(tags = []) {
+  const tagNames = tags.map(t => (typeof t === 'string' ? t : t?.name ?? '')).map(n => n.toLowerCase());
+  const matched = [];
+  const factors = [];
+  let total = 0;
+
+  for (const [tag, { score, factor }] of Object.entries(TAG_RISK)) {
+    if (tagNames.includes(tag)) {
+      matched.push(tag);
+      factors.push(factor);
+      total += score;
+    }
+  }
+
+  if (matched.length === 0) return { score: 0, factors: ['No governance tags applied'] };
+
+  // Multiple high-risk tags compound
+  const score = Math.min(100, Math.round(total / matched.length + (matched.length - 1) * 5));
+  return { score, factors };
+}
 
 const PROVIDER_SCORES = {
   openai:         85,
@@ -226,10 +262,11 @@ function determineRiskLevel(score) {
   return 'CRITICAL';
 }
 
-function scoreWorkflow(metadata) {
+function scoreWorkflow(metadata, tags = []) {
   const dimensions = {
     ai_provider_risk:       scoreAiProviderRisk(metadata),
     pii_exposure:           scorePiiExposure(metadata),
+    governance_tags:        scoreGovernanceTags(tags),
     approval_nodes:         scoreApprovalNodes(metadata),
     retry_policy:           scoreRetryPolicy(metadata),
     credential_scope:       scoreCredentialScope(metadata),

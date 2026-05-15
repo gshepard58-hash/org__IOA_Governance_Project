@@ -79,6 +79,7 @@ export const workflowGovernance = {
   listWorkflows:  (params) => api.get(`/workflow-governance/workflows?${new URLSearchParams(params ?? {})}`),
   getWorkflow:    (id)     => api.get(`/workflow-governance/workflows/${id}`),
   discover:       ()       => api.post('/workflow-governance/workflows/discover', {}),
+  importWorkflow: (body)   => api.post('/workflow-governance/workflows/import', body),
   scoreWorkflow:  (id)     => api.post(`/workflow-governance/workflows/${id}/score`, {}),
   applyPolicies:  (id)     => api.post(`/workflow-governance/workflows/${id}/policies/apply`, {}),
   riskSummary:    ()       => api.get('/workflow-governance/risk/summary'),
