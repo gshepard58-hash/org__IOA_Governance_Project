@@ -20,17 +20,19 @@ export function InfoTip({ content, side = 'top', size = 13, className = '' }) {
 
   return (
     <span className={`relative inline-flex items-center ml-1 ${className}`}>
-      <button
-        type="button"
+      <span
+        role="button"
+        tabIndex={0}
         onMouseEnter={() => setVisible(true)}
         onMouseLeave={() => setVisible(false)}
         onFocus={() => setVisible(true)}
         onBlur={() => setVisible(false)}
-        className="text-gray-400 hover:text-indigo-500 transition-colors focus:outline-none"
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setVisible(v => !v) }}
+        className="text-gray-400 hover:text-indigo-500 transition-colors focus:outline-none cursor-default"
         aria-label="More information"
       >
         <Info size={size} />
-      </button>
+      </span>
 
       {visible && (
         <span className={`absolute z-50 w-72 bg-gray-900 text-white text-xs rounded-lg p-3 shadow-xl leading-relaxed pointer-events-none ${POSITION[side]}`}>
